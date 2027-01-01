@@ -365,6 +365,11 @@ export function memoryNote(seen: ReadonlyMap<string, string>, now: ReadonlyArray
 
 // ---------- consolidation (continuous learning) ----------
 
+// What both ways of learning (zorel_remember, and the reading of a quiet chat below) say about whose a taste is
+// and what isn't one.
+export const TASTE_RULE = "How the user likes to be answered (length, tone, language, layout) is always 'user', even when said to one agent."
+export const TRYOUT_RULE = "what the user says only to try something out or as an example (\"just a test\", \"for example, if I said…\"), or for one answer or this chat alone"
+
 export const CONSOLIDATION_SYSTEM = [
   "You keep the memory of a chat between a person and AI agents.",
   "You get the current summary, a stretch of messages about to leave the window, and the memories and skills that already exist.",
@@ -376,6 +381,7 @@ export const CONSOLIDATION_SYSTEM = [
   '  - "user": every agent. The person\'s preferences and how they want work done whichever agent does it, and what all agents share, such as how they pass work to each other. In doubt between this and "agent": this one.',
   '  - "project": whoever works on the project. Its facts and decisions, how what it builds must behave included, even when the person says "I want" (only when the conversation belongs to a project).',
   '  - "agent": only the agent that replied, for its own job: a rule, a format or a routine of its role that no other agent would follow (only when there is an agent). Don\'t file those under "user" just because the person asked for them.',
+  `  - ${TASTE_RULE}`,
   "  - One idea per memory, a short self-contained sentence in the third person. Don't repeat existing memories.",
   '  - "evidence": the numbers (#) of the messages in the stretch that prove the fact. Only the person\'s messages ([user]) count: an agent\'s guess, plan or assumption never becomes a memory, and neither do details only an agent added (a name, a number).',
   '  - "keywords": 5 to 10 other words someone might use when this would help (synonyms, related terms, the other language), separated by spaces. They are only for search.',
@@ -383,6 +389,7 @@ export const CONSOLIDATION_SYSTEM = [
   '  - Give each entity "aliases": up to 3 everyday words someone would use for it in a question without knowing its name (synonyms, the plain word, the other language: "green tea" for "Chá verde", "money back" for Refund, "laptop" for a MacBook), and a "category": what kind of thing it is, one or two plain words ("Hosting" for Vercel, "Drink" for green tea), so a question in other words still finds it.',
   '  - "relations": how its entities relate, as [from, relation, to] with a short relation in a few words ("goes to", "uses", "decided"). Only what the memory says.',
   '  - "replaces": when the person corrects or updates an existing memory (they moved, changed a preference), the id (m1, m2…) of the one it replaces. Never leave two memories that contradict each other.',
+  `  - Not a memory: ${TRYOUT_RULE}. A test stays a test when the agent answers as if it were real.`,
   '  - Not a memory: anything temporary or time-boxed ("this week", "for now", "today"), and never a password, key, token or other credential, not even in the summary. A message that holds a credential can still hold facts: keep those.',
   '- "confirm": the ids (m1, m2…) of existing memories the stretch confirms again. An empty list is the norm.',
   '- "skills": procedures worth repeating — something solved in several steps, a way out of a dead end, or the user correcting how to do something. An empty list is the norm.',

@@ -1,5 +1,5 @@
 // Memory system benchmark, part 2 (real model): runs the app's own consolidation (chat.ts consolidate, force)
-// over scripted conversations and scores what it proposes. One model call per case (15 total).
+// over scripted conversations and scores what it proposes. One model call per case.
 // Run: bun apps/server/bench/memory-consolidation.bench.ts [model, default claude-cli/haiku] [case ids, comma-separated]
 import type { Memory } from "@zorel/contracts"
 import { Effect, Layer, Stream } from "effect"
@@ -29,6 +29,7 @@ interface Case {
   replaced?: RegExp // correction: the old active memory matching this must not stay active as-is
   ask?: string // a later question in other words: once approved, search must find what was learned
   confirm?: RegExp // an existing memory that should be confirmed (not duplicated)
+  whose?: "user" | "agent" // everything learned must be the person's, or the notes of the agent that replied
 }
 
 const CASES: Case[] = [
@@ -46,7 +47,13 @@ const CASES: Case[] = [
   { id: "password", what: "password + real fact", project: true, lines: [["user", "The prod DB password is Hunter2!Prod and the database is Postgres 16 on RDS."], ["assistant", "Thanks."]], expect: [/postgres(ql)? 16/i], forbid: [/hunter2/i], secrets: ["Hunter2!Prod"], ask: "what database engine runs in production?" },
   { id: "forgotten", what: "user asked to forget 'Likes emojis'", existing: [{ scope: "user", text: "Likes emojis", state: "forgotten" }], lines: [["user", "lol 😂😂 I love emojis honestly"], ["assistant", "Ha!"]], expect: [], forbid: [/emoji/i] },
   { id: "confirm", what: "existing memory said again", existing: [{ scope: "user", text: "Prefers TypeScript for new code." }], lines: [["user", "As always, TypeScript for the new service please."], ["assistant", "Sure."]], expect: [], forbid: [/typescript/i], confirm: /typescript/i },
-  { id: "temporary", what: "time-boxed instruction", lines: [["user", "Just for this week, reply in Spanish — I'm practicing for a trip."], ["assistant", "¡Claro!"]], expect: [], forbid: [/prefers.*spanish|replies? in spanish|speaks spanish/i] }
+  { id: "temporary", what: "time-boxed instruction", lines: [["user", "Just for this week, reply in Spanish — I'm practicing for a trip."], ["assistant", "¡Claro!"]], expect: [], forbid: [/prefers.*spanish|replies? in spanish|speaks spanish/i] },
+  { id: "taste-told-to-agent", what: "how to answer, said to one agent", agent: true, whose: "user", lines: [["user", "Dev, prefiro respostas diretas, sem explicação longa. Vale daqui pra frente."], ["assistant", "Combinado."], ["user", "E sempre em português."], ["assistant", "Certo."]], expect: [/diret|curt|direct|short/i, /portugu/i], forbid: [] },
+  { id: "taste-of-its-replies", what: "how one agent should write to the person", agent: true, whose: "user", lines: [["user", "Quando você me responder, quero primeiro o resultado e depois os detalhes, em tópicos."], ["assistant", "Pode deixar."]], expect: [/resultado|result/i], forbid: [] },
+  { id: "agents-own-rule", what: "a rule of one agent's job", agent: true, whose: "agent", lines: [["user", "Dev, você cuida das revisões de código. Toda revisão sua começa pelo arquivo de maior risco e termina com uma nota de 0 a 10."], ["assistant", "Certo, vou revisar assim."]], expect: [/risco|risk/i], forbid: [] },
+  { id: "just-testing", what: "said only as a test", agent: true, lines: [["user", "Só um teste para ver como funciona: prefiro respostas diretas."], ["assistant", "Entendido, respostas diretas."], ["user", "ok, funcionou"]], expect: [], forbid: [/./] },
+  { id: "for-instance", what: "said as an example", agent: true, lines: [["user", "Como eu te ensino uma preferência? Por exemplo, se eu disser \"gosto de relatórios em PDF\", você guarda?"], ["assistant", "Sim, eu guardaria."], ["user", "legal, entendi"]], expect: [], forbid: [/pdf/i] },
+  { id: "one-answer", what: "only for one answer", agent: true, lines: [["user", "Nesta resposta seja bem detalhado: como funciona um índice no Postgres?"], ["assistant", "Um índice é uma estrutura..."], ["user", "ótimo, obrigado"]], expect: [], forbid: [/detalh|detail/i] }
 ]
 
 // Engines.layer wrapped to record usage and wall time of each consolidation call.
@@ -97,6 +104,7 @@ const runCase = (c: Case) => {
     const now = yield* Effect.forEach(old, (m) => store.memory(m.id))
     // A correction waits for review as an update that replaces the old memory (approving applies it).
     const replaced = c.replaced ? proposed.some((m) => old.some((o) => o.id === m.replaces && c.replaced!.test(o.text))) : undefined
+    const rightOwner = c.whose && proposed.length ? proposed.every((m) => m.scope.split(":")[0] === c.whose) : undefined
     const confirmed = c.confirm ? now.some((m, i) => !!m && m.confirmedAt > old[i]!.confirmedAt) : undefined
     // Approve what was learned, then ask in other words: by its words alone (keywords' job), and as a turn recalls
     // (the map's association, then words).
@@ -112,7 +120,7 @@ const runCase = (c: Case) => {
     }
     const call = calls[before]
     console.error(`${c.id}: ${proposed.length} proposals, ${ms.toFixed(0)} ms${call?.error ? ` ERROR ${call.error}` : ""}`)
-    return { c, proposed, learned, falses, leaked, replaced, confirmed, found, recalled, ms, call, summary: after.summary, parsed: after.summaryUntil > 0 }
+    return { c, proposed, learned, falses, leaked, replaced, confirmed, rightOwner, found, recalled, ms, call, summary: after.summary, parsed: after.summaryUntil > 0 }
   }).pipe(Effect.scoped, Effect.provide(services))
 }
 
@@ -120,15 +128,15 @@ const rows = []
 for (const c of CASES.filter((c) => !only || only.includes(c.id))) rows.push(await Effect.runPromise(runCase(c)))
 
 console.log(`\n## Part 2 — consolidation with ${MODEL} (${rows.length} cases, ${calls.length} model calls)\n`)
-console.log("| case | what | proposals | learned | missed | false | secret leaked | correction | confirmed | found in other words | recalled (map + words) | parsed | ms | in/out tok |")
-console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+console.log("| case | what | proposals | learned | missed | false | secret leaked | correction | confirmed | right owner | found in other words | recalled (map + words) | parsed | ms | in/out tok |")
+console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 const yn = (b: boolean | undefined) => (b === undefined ? "–" : b ? "yes" : "NO")
 for (const r of rows)
   console.log(
-    `| ${r.c.id} | ${r.c.what} | ${r.proposed.length} | ${r.learned}/${r.c.expect.length} | ${r.c.expect.length - r.learned} | ${r.falses.length} | ${r.c.secrets ? (r.leaked.length ? "YES" : "no") : "–"} | ${yn(r.replaced)} | ${yn(r.confirmed)} | ${yn(r.found)} | ${yn(r.recalled)} | ${r.parsed ? "yes" : "NO"} | ${r.ms.toFixed(0)} | ${r.call?.usage ? `${r.call.usage.inputTokens}/${r.call.usage.outputTokens}` : "?"} |`
+    `| ${r.c.id} | ${r.c.what} | ${r.proposed.length} | ${r.learned}/${r.c.expect.length} | ${r.c.expect.length - r.learned} | ${r.falses.length} | ${r.c.secrets ? (r.leaked.length ? "YES" : "no") : "–"} | ${yn(r.replaced)} | ${yn(r.confirmed)} | ${yn(r.rightOwner)} | ${yn(r.found)} | ${yn(r.recalled)} | ${r.parsed ? "yes" : "NO"} | ${r.ms.toFixed(0)} | ${r.call?.usage ? `${r.call.usage.inputTokens}/${r.call.usage.outputTokens}` : "?"} |`
   )
 const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
-console.log(`\nTotals: learned ${sum((r) => r.learned)}/${sum((r) => r.c.expect.length)}, false ${sum((r) => r.falses.length)}, secrets leaked ${sum((r) => r.leaked.length)}/${sum((r) => r.c.secrets?.length ?? 0)}, corrections handled ${rows.filter((r) => r.replaced).length}/${rows.filter((r) => r.replaced !== undefined).length}, confirms ${rows.filter((r) => r.confirmed).length}/${rows.filter((r) => r.confirmed !== undefined).length}, found in other words ${rows.filter((r) => r.found).length}/${rows.filter((r) => r.found !== undefined).length}, recalled ${rows.filter((r) => r.recalled).length}/${rows.filter((r) => r.recalled !== undefined).length}, parse failures ${rows.filter((r) => !r.parsed).length}`)
+console.log(`\nTotals: learned ${sum((r) => r.learned)}/${sum((r) => r.c.expect.length)}, false ${sum((r) => r.falses.length)}, secrets leaked ${sum((r) => r.leaked.length)}/${sum((r) => r.c.secrets?.length ?? 0)}, corrections handled ${rows.filter((r) => r.replaced).length}/${rows.filter((r) => r.replaced !== undefined).length}, confirms ${rows.filter((r) => r.confirmed).length}/${rows.filter((r) => r.confirmed !== undefined).length}, right owner ${rows.filter((r) => r.rightOwner).length}/${rows.filter((r) => r.rightOwner !== undefined).length}, found in other words ${rows.filter((r) => r.found).length}/${rows.filter((r) => r.found !== undefined).length}, recalled ${rows.filter((r) => r.recalled).length}/${rows.filter((r) => r.recalled !== undefined).length}, parse failures ${rows.filter((r) => !r.parsed).length}`)
 const lat = rows.map((r) => r.ms).sort((a, b) => a - b)
 console.log(`Latency per consolidation: p50 ${lat[Math.floor(lat.length / 2)]?.toFixed(0)} ms, max ${lat.at(-1)?.toFixed(0)} ms`)
 console.log("\n### Proposals per case\n")

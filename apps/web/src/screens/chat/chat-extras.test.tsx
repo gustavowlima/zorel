@@ -151,7 +151,7 @@ test("a memory an agent kept here opens whole, and can move to another owner", a
   ctl.answers["/api/agents"] = [agent("a1", "Ana"), agent("a2", "Rex")]
   await open()
   await push(snapshot([message("m1")]))
-  fireEvent.click(await screen.findByRole("button", { name: "Saved to memory: Likes tabs" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Saved to memory, about you: Likes tabs" }))
   const memory = within(await screen.findByRole("dialog", { name: "Memory" }))
   expect(memory.getByText("Likes tabs")).toBeTruthy()
   fireEvent.click(memory.getByRole("button", { name: "More actions" }))

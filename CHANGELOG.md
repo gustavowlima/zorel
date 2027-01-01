@@ -111,6 +111,7 @@ section is also the release's notes on GitHub.
 
 ### Fixed
 
+- **Memory no longer keeps what you say as a test,** as an example or for one answer only. How you like to be answered is always kept about you, never in one agent's notes, and the note in the conversation says where it was kept.
 - **A routine that stopped to ask you something delivers its result** when it ends, on every channel you chose.
 - **Saving a document fails out loud:** when the disk or the database refuses a version, Zorel tries again instead of counting it as saved.
 - **A big sheet with a lot of formatting no longer stops the server** while it saves.
