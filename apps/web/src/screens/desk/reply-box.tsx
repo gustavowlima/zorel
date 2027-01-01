@@ -1,44 +1,54 @@
-// The message box of a customer's conversation, with who the words go to above the text: the contact, by WhatsApp and in the person's
-// name, or the agent alone. Each keeps its own draft, so words meant for the agent never wait in the contact's box.
+// The message box of a customer's conversation. While the agent answers, it is the person's private line to the agent, drawn as the notes
+// are; writing to the contact takes answering them first. Never a choice of two beside the text: words meant for the agent would reach the
+// contact. Each side keeps its own draft, also between visits, and words that didn't go return to the box they were for.
 import type { WhatsAppConversation } from "@zorel/client"
-import { Segmented } from "@zorel/ui"
-import { useRef, useState } from "react"
+import { Lock } from "@zorel/icons"
+import { Button } from "@zorel/ui"
+import { useEffect, useRef } from "react"
 import { engine } from "../../engine"
+import { holdDraft, onRecover, readDraft, recover } from "../chat/composer/drafts"
 import { MessageBox, type Draft, type MessageBoxHandle } from "../chat/composer/message-box"
+import { ChannelMark } from "./bubble"
 import { m } from "./messages"
 import { shortName } from "./rules"
 
-type To = "contact" | "agent"
+export type To = "contact" | "agent"
+const draftKey = (id: string, to: To) => `desk.${id}.${to}`
 
-export function ReplyBox({ conversation: c, name, agent, offline, asking, onGuide, onSent }: { conversation: WhatsAppConversation; name: string; agent: string; offline: boolean; asking: boolean; onGuide: (text: string) => Promise<unknown>; onSent: () => void }) {
-  const [to, setTo] = useState<To>("contact")
-  const drafts = useRef<Record<To, string>>({ contact: "", agent: "" })
+/** Whose box a conversation opens with: the contact's only if the person is answering them, or left words for them. */
+export const opensTo = (c: WhatsAppConversation, paused: boolean): To => (paused || readDraft(draftKey(c.id, "contact")) ? "contact" : "agent")
+
+export function ReplyBox({ conversation: c, to, name, agent, offline, asking, onTurn, onGuide, onSent }: { conversation: WhatsAppConversation; to: To; name: string; agent: string; offline: boolean; asking: boolean; /** Absent while the agent has no chat to be told anything in. */ onTurn: ((to: To) => void) | undefined; onGuide: (text: string) => Promise<unknown>; onSent: () => void }) {
   const box = useRef<MessageBoxHandle>(null)
   const who = shortName(name)
-  const send = (draft: Draft) => {
-    const failed = (e: unknown) => {
+  const key = draftKey(c.id, to)
+  const own = to === "agent"
+  useEffect(() => onRecover(key, (draft, why) => box.current?.restore(draft, why)), [key])
+  const send = (draft: Draft) =>
+    void (own ? onGuide(draft.text) : engine.whatsapp.write(c.id, draft.text)).then(onSent, (e: unknown) => {
       console.warn("the message was not sent", e)
-      // The person may be writing to the other one by now: the words wait in the box they were for.
-      drafts.current[to] = draft.text
-      box.current?.restore(draft, m("couldnt"))
-    }
-    void (to === "contact" ? engine.whatsapp.write(c.id, draft.text) : onGuide(draft.text)).then(onSent, failed)
-  }
+      recover(key, draft, m("couldnt"))
+    })
   return (
     <MessageBox
       key={to}
       ref={box}
       textOnly
-      placeholder={to === "contact" ? m("writeTo", { name: who }) : m(asking ? "guideChange" : "guide", { agent })}
-      initialText={drafts.current[to]}
-      onTextChange={(text) => { drafts.current[to] = text }}
-      blocked={() => (to === "contact" && offline ? m("offlineWhy") : null)}
+      aside={own}
+      placeholder={own ? m(asking ? "guideChange" : "guide", { agent }) : m("writeTo", { name: who })}
+      initialText={readDraft(key)}
+      onDraftChange={(draft) => holdDraft(key, draft)}
+      blocked={() => (!own && offline ? m("offlineWhy") : null)}
       onSubmit={send}
       autoFocus
       bar={
-        c.chatId ? (
-          <Segmented label={m("destination")} value={to} onChange={(id) => setTo(id as To)} options={[{ id: "contact", label: m("to", { name: who }) }, { id: "agent", label: m("to", { name: agent }) }]} />
-        ) : undefined
+        <>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 pl-1.5 text-small text-fg-secondary">
+            {own ? <Lock size={14} aria-hidden className="flex-none" /> : <ChannelMark size={14} />}
+            <span className="truncate">{own ? m("privateTo", { agent }) : m("to", { name: who })}</span>
+          </span>
+          {onTurn && <Button size="sm" onPress={() => onTurn(own ? "contact" : "agent")}>{own ? m("answer", { name: who }) : m("handBack", { agent })}</Button>}
+        </>
       }
     />
   )

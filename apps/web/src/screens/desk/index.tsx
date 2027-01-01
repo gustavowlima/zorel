@@ -1,10 +1,10 @@
 // The customer chats (route "desk/*", spec 065): the WhatsApp conversations agents answer, and the person's part in them. The list stands
-// in the column beside the rail; on a phone it is the page, and a conversation is a step inside it.
+// in the column beside the rail, and a conversation is always open beside it; on a phone the list is the page, and a conversation is a step inside it.
 import type { WhatsAppNumber } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Plus } from "@zorel/icons"
 import { Button, EmptyState, IconButton, Page } from "@zorel/ui"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate, useParams, Route, Routes } from "react-router"
 import { Loaded } from "../../components/loaded"
 import { engine } from "../../engine"
@@ -18,7 +18,7 @@ import { BringDialog } from "./bring-dialog"
 import { Conversation } from "./conversation"
 import { DeskList } from "./list"
 import { m } from "./messages"
-import type { Talk } from "./rules"
+import { firstOf, type Talk } from "./rules"
 
 /** The conversations of every connection, together. */
 const load = (numbers: readonly WhatsAppNumber[]) =>
@@ -40,6 +40,7 @@ export default function DeskScreen() {
 }
 
 function Desk({ numbers }: { numbers: readonly WhatsAppNumber[] }) {
+  const { approvals } = useShell()
   const { conversationId } = useParams()
   const navigate = useNavigate()
   const phone = usePhone()
@@ -49,6 +50,11 @@ function Desk({ numbers }: { numbers: readonly WhatsAppNumber[] }) {
   const talks = useResource(() => load(numbers), ["whatsapp"], `whatsapp:of:${numbers.map((n) => n.id).join()}`)
   const all = talks.state.kind === "ready" ? talks.state.data : []
   const open = all.find((x) => x.conversation.id === conversationId && x.conversation.agentId !== null)
+  // Chosen once, by address: what arrives later never changes the conversation under who is writing.
+  const first = phone || conversationId ? undefined : firstOf(all, new Set(approvals.map((a) => a.chatId)))
+  useEffect(() => {
+    if (first) navigate(paths.desk(first), { replace: true })
+  }, [first])
   const list = (
     <Loaded resource={talks.state} reload={talks.reload}>
       {(rows) => <DeskList numbers={numbers} number={number} onNumber={setChosen} talks={number ? rows.filter((x) => x.number.id === number.id) : rows} open={open?.conversation.id} onBring={() => setBringing(true)} head={!phone} />}
@@ -63,7 +69,7 @@ function Desk({ numbers }: { numbers: readonly WhatsAppNumber[] }) {
       ) : (
         <Page className="min-h-full">
           <TopBar title={t("nav.desk")}>{phone && <IconButton icon={Plus} label={m("bring")} onPress={() => setBringing(true)} />}</TopBar>
-          {phone ? list : all.some((x) => x.conversation.agentId !== null) && <p className="m-auto text-body-sm text-fg-muted">{m("pickTitle")}</p>}
+          {phone ? list : conversationId && talks.state.kind === "ready" && <p className="m-auto text-body-sm text-fg-muted">{m("pickTitle")}</p>}
         </Page>
       )}
       {bringing && <BringDialog numbers={numbers} first={(number ?? numbers[0]!).id} talks={all} onClose={() => setBringing(false)} onGiven={(id) => (setBringing(false), talks.reload(), navigate(paths.desk(id)))} />}
