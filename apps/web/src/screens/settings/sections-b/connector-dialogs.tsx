@@ -142,7 +142,7 @@ export function AccountField({ value, onChange, used }: { value: string; onChang
 }
 
 /** Connects an account: its key in a masked field (GitHub) with where to make one, and, for one more account of a service (`taken`), what to call it. */
-export function TokenDialog({ entry, taken, onClose, onConnect }: { entry: CatalogEntry; taken?: (account: string) => boolean; onClose: () => void; onConnect: (token: string, account: string) => void }) {
+export function TokenDialog({ entry, why, taken, onClose, onConnect }: { entry: CatalogEntry; /** What the key is for, where it isn't a repository's. */ why?: string; taken?: (account: string) => boolean; onClose: () => void; onConnect: (token: string, account: string) => void }) {
   const [token, setToken] = useState("")
   const [account, setAccount] = useState("")
   const keyed = entry.auth === "token"
@@ -151,7 +151,7 @@ export function TokenDialog({ entry, taken, onClose, onConnect }: { entry: Catal
   return (
     <Dialog
       title={taken ? m("addAccountName", { name: entry.name }) : t("connectors.connectTitle", { name: entry.name })}
-      header={connectorHead(entry.name, entry.id, keyed ? t("connectors.tokenWhy", { name: entry.name }) : m("accountBrowser", { name: entry.name }))}
+      header={connectorHead(entry.name, entry.id, keyed ? (why ?? t("connectors.tokenWhy", { name: entry.name })) : m("accountBrowser", { name: entry.name }))}
       isOpen
       onClose={onClose}
     >

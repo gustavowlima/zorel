@@ -1,5 +1,5 @@
 // Settings › Connectors (ported from apps/desktop/src/screens/settings/{connectors,servers}.rs): apps the agents can reach.
-// Your accounts (Google Calendar); connected ones first (what it is, its mode, Manage: test, reconnect, disconnect), a service
+// The ones Zorel runs itself (Google Calendar, WhatsApp, Telegram) in the same store; connected ones first (what it is, its mode, Manage: test, reconnect, disconnect), a service
 // with several accounts as one group of them (connector-accounts.tsx); then the store, where Connect on a service already
 // connected adds one more account, with a name: OAuth ones sign in in the browser (Zorel looks again every 2 s until the
 // sign-in lands), GitHub takes a personal key, the rest need nothing and are tested at once. Writes always wait for approval
@@ -15,7 +15,7 @@ import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { PageControls } from "../../../shell/top-bar"
 import { accountName } from "@zorel/client"
-import { accountBody, accountLabel, accountsOf, accountTaken, CATALOG, catalogBody, GOOGLE_ID, mayManageConnector, withScope, googleEntry, askedForm, connectorBody, entryAsked, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
+import { accountBody, accountLabel, accountsOf, accountTaken, CATALOG, catalogBody, GOOGLE_ID, TELEGRAM, WHATSAPP, mayManageConnector, withScope, googleEntry, askedForm, connectorBody, entryAsked, customServers, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
 import { ConnectedService, RenameDialog } from "./connector-accounts"
 import { about, Marketplace } from "./connector-marketplace"
 import { m } from "./connector-messages"
@@ -24,8 +24,10 @@ import { CONTROL_LINE, CustomDialog, CustomRow, KeysDialog, Mark, TokenDialog } 
 import { useGoogleConnector } from "./google-accounts"
 import { isAdmin } from "./rules/team"
 import { shell } from "./shell"
+import { useTelegram } from "./telegram"
 import type { McpServer } from "./types"
 import { Actions, Column, Group, failureText, Status, useConfirm } from "./ui"
+import { useWhatsApp } from "./whatsapp"
 
 export default function Connectors() {
   const servers = useResource(engine.settingsB.servers)
@@ -34,6 +36,8 @@ export default function Connectors() {
   const [renewed, setRenewed] = useState<string | undefined>() // the connector whose sign-in was still good: nothing opened
   const google = useGoogleConnector(setError)
   const scope = useConnectorScope()
+  const whatsapp = useWhatsApp()
+  const telegram = useTelegram()
   const [tested, setTested] = useState<Record<string, Tested>>({})
   // The connector whose sign-in is open in the browser: looked at again every 2 s, for up to 5 minutes.
   const [waiting, setWaiting] = useState<string | undefined>()
@@ -44,13 +48,14 @@ export default function Connectors() {
   const [adding, setAdding] = useState(false)
   // A command runs on the team's server: only an admin adds one (the server refuses it too).
   const mayRun = !scope.me || isAdmin(scope.me.role)
-  const catalog = [googleEntry(t("agenda.google")), ...CATALOG.filter((c) => mayRun || c.command === "")]
+  // The bot is the whole server's: an admin's to set.
+  const catalog = [...(whatsapp.offered ? [WHATSAPP] : []), ...(telegram.offered && mayRun ? [TELEGRAM] : []), googleEntry(t("agenda.google")), ...CATALOG.filter((c) => mayRun || c.command === "")]
   // A shared link (?app=context7) opens the store on that connector's page; what an agent asked for (?connect=) opens there
   // too, or, when the store has no such thing, the custom connector's form with its address filled in.
   const [params, setParams] = useSearchParams()
   const asked = params.get("connect")
   const askedApp = params.get("app") ?? (asked ? entryAsked(catalog, asked)?.id : undefined)
-  const askedCustom = asked !== null && !askedApp ? askedForm(asked) : undefined
+  const askedCustom = asked !== null && !askedApp && whatsapp.offered !== undefined && telegram.offered !== undefined ? askedForm(asked) : undefined
   const [browsing, setBrowsing] = useState(false)
   const answered = () => (params.has("app") || params.has("connect")) && setParams({}, { replace: true })
   const closeStore = () => {
@@ -128,13 +133,15 @@ export default function Connectors() {
   const needsOwnKey = (s: McpServer) => s.auth !== "oauth" && s.envKeys.length > 0 && signed.state.kind === "ready" && !signed.state.data.signedIn.includes(s.id)
   const custom = (servers.state.kind === "ready" ? customServers(servers.state.data) : []).filter((s) => scope.shows(s)).sort((a, b) => Number(a.ownerId === null) - Number(b.ownerId === null))
   // Nothing at all yet, whatever the tab shows: the empty state is then the way in.
-  const nothing = servers.state.kind === "ready" && servers.state.data.length === 0 && !google.connected
+  const nothing = servers.state.kind === "ready" && servers.state.data.length === 0 && !google.connected && !whatsapp.connected && !telegram.connected
   // An admin's tab also says whose a new connector will be, so it stays with nothing to filter.
   const picker = nothing && !isAdmin(scope.me?.role ?? "member") ? null : scope.picker
   const startConnecting = (c: CatalogEntry) => {
     closeStore()
     const [there] = accounts(c)
     if (c.id === GOOGLE_ID) google.connect()
+    else if (c.id === WHATSAPP.id) whatsapp.connect()
+    else if (c.id === TELEGRAM.id) telegram.connect()
     else if (c.auth === "none") void connect(c, { server: there }) // no account to tell apart: one is enough
     else if (there) setTokenFor({ c, more: true })
     else if (c.auth === "token") setTokenFor({ c })
@@ -158,14 +165,18 @@ export default function Connectors() {
       {error && <Note tone="danger">{error}</Note>}
       <div role="status" className="empty:sr-only">{renewed && <Note>{m("renewed", { name: renewed })}</Note>}</div>
       {google.overlays}
+      {whatsapp.overlays}
+      {telegram.overlays}
       <Loaded resource={servers.state} reload={servers.reload}>
         {(list) => {
           const connected = CATALOG.map((c) => ({ c, shown: accountsOf(list, c).filter((s) => scope.shows(s)) })).filter(({ shown }) => shown.length > 0)
             .sort((a, b) => Number(a.shown[0]!.ownerId === null) - Number(b.shown[0]!.ownerId === null))
           const googleName = t("agenda.google")
           const unfinished = new Set(connected.filter(({ shown }) => shown.every((s) => rowState(s, sign, waiting) !== "connected")).map((x) => x.c.id))
-          const taken = new Set([...(google.connected ? [GOOGLE_ID] : []), ...CATALOG.filter((c) => accountsOf(list, c).length > 0).map((c) => c.id)])
+          const taken = new Set([...(google.connected ? [GOOGLE_ID] : []), ...(whatsapp.connected ? [WHATSAPP.id] : []), ...(telegram.connected ? [TELEGRAM.id] : []), ...CATALOG.filter((c) => accountsOf(list, c).length > 0).map((c) => c.id)])
           const showGoogle = google.connected && scope.shows({ ownerId: scope.me?.id ?? "me" }) // the agenda sign-in is the person's own
+          const whatsappGroup = scope.shows({ ownerId: scope.me?.id ?? "me" }) && whatsapp.group // a number belongs to who linked it
+          const telegramGroup = mayRun && scope.shows({ ownerId: null }) && telegram.group
           const total = connected.length + (showGoogle ? 1 : 0)
           return (
             <>
@@ -212,7 +223,9 @@ export default function Connectors() {
                   ))}
                 </SettingsGroup>
               )}
-              {total === 0 && custom.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={t("connectors.intro")} action={nothing && (
+              {whatsappGroup}
+              {telegramGroup}
+              {total === 0 && custom.length === 0 && !whatsappGroup && !telegramGroup && <EmptyState scene="settings" title={m("emptyTitle")} hint={t("connectors.intro")} action={nothing && (
                 <Actions className="mt-2.5 justify-center">
                   <Button variant="primary" size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("add")}</Button>
                   <Button size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">{m("addCustom")}</Button>

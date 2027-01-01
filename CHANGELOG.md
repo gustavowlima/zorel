@@ -95,7 +95,7 @@ section is also the release's notes on GitHub.
 
 ### Added
 
-- **WhatsApp, with your agents answering.** Link a number in Settings › Channels and choose which conversations your agents answer; the others stay only on your
+- **WhatsApp, with your agents answering.** Link a number in Settings › Connectors, or from “Customer chats”, and choose which conversations your agents answer; the others stay only on your
   phone. "Customer chats" lists every connection in one place: approve what an agent wants to send, tell it what to change, or answer yourself. Each message says
   who wrote it. Text only for now. WhatsApp does not support this kind of connection and can block a number: use one that is not your personal one. The installers do not carry its program (`native/whatsapp`, under GPL-3.0) yet.
 - **Speak instead of typing.** The message box has a microphone: say it, and your words come as text for you to read before sending. The first time, it offers
@@ -111,6 +111,8 @@ section is also the release's notes on GitHub.
 
 ### Fixed
 
+- **Telegram can be connected from Settings › Connectors.** Its page had no way in from the menu.
+- **A connector's copied link opens its page,** not Home.
 - **Memory no longer keeps what you say as a test,** as an example or for one answer only. How you like to be answered is always kept about you, never in one agent's notes, and the note in the conversation says where it was kept.
 - **A routine that stopped to ask you something delivers its result** when it ends, on every channel you chose.
 - **Saving a document fails out loud:** when the disk or the database refuses a version, Zorel tries again instead of counting it as saved.

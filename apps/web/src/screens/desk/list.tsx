@@ -44,7 +44,7 @@ export function DeskList({ numbers, number, onNumber, talks, open, onBring, head
       <Menu
         trigger={<Button variant="ghost" size="sm" className="self-start phone:-ml-2.5" aria-label={`${m("connection")}: ${shown}`}>{(number || !several) && <ChannelMark size={16} />}<span className="max-w-44 truncate">{shown}</span><ChevronDown size={14} aria-hidden /></Button>}
         items={[...(several ? [{ id: ALL, label: m("everyConnection"), checked: number === null }] : []), ...numbers.map((n) => ({ id: n.id, label: channelOf(n), hint: n.phone ? phoneText(n.phone) : undefined, checked: !several || n.id === number?.id })), { type: "separator" as const }, { id: "manage", label: m("manage") }]}
-        onAction={(id) => (id === "manage" ? navigate(paths.channels) : onNumber(id === ALL ? null : id))}
+        onAction={(id) => (id === "manage" ? navigate(paths.connectors) : onNumber(id === ALL ? null : id))}
       />
       {given > 0 && (
         <>

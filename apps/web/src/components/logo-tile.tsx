@@ -6,7 +6,7 @@ import { cx } from "@zorel/ui"
 
 /** The shipped logos, by the file names in public/brand/<kind>/ (keep in step when adding a file). */
 export const LOGOS = {
-  connectors: ["airtable", "atlassian", "canva", "clickup", "figma", "github", "huggingface", "intercom", "linear", "notion", "paypal", "sentry", "square", "stripe", "supabase", "todoist", "vercel", "webflow", "whatsapp", "wix"],
+  connectors: ["airtable", "atlassian", "canva", "clickup", "figma", "github", "huggingface", "intercom", "linear", "notion", "paypal", "sentry", "square", "stripe", "supabase", "telegram", "todoist", "vercel", "webflow", "whatsapp", "wix"],
   providers: ["antigravity", "claude", "codex", "gemini", "lmstudio", "ollama", "opencode", "openrouter"]
 } as const satisfies Record<string, readonly string[]>
 

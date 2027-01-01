@@ -16,7 +16,7 @@ export const paths = {
   usage: "/usage",
   /** Customer conversations, or one of them. */
   desk: (conversationId?: string) => (conversationId ? `/desk/${conversationId}` : "/desk"),
-  channels: "/settings/channels"
+  connectors: "/settings/connectors"
 } as const
 
 export interface Place {
@@ -29,7 +29,7 @@ export interface Place {
   lists?: boolean
   /** Its own list stands in that column (SideColumn). */
   menu?: boolean
-  /** Shown only once there is something in it: a linked number. */
+  /** Shown only where a WhatsApp number can be linked, or is (`hasDesk`). */
   needs?: "desk"
   /** The place that holds it on a computer, where it has no icon of its own (on a phone it is in More). */
   inside?: string

@@ -4,7 +4,6 @@ import type { MessageKey } from "@zorel/i18n"
 import type { ComponentType } from "react"
 import type { Feature } from "../../../platform"
 import Backups from "./backups"
-import Channels from "./channels"
 import Connectors from "./connectors"
 import Devices from "./devices"
 import Phone from "./phone"
@@ -38,7 +37,6 @@ export const sectionsB: SectionB[] = [
   { id: "vault", labelKey: "vault.title", Component: Vault },
   { id: "skills", labelKey: "settings.skills", Component: Skills },
   { id: "processes", labelKey: "settings.processes", Component: Processes },
-  { id: "channels", labelKey: "settings.channels", Component: Channels },
   { id: "places", labelKey: "servers.title", Component: Places, needs: "places" },
   { id: "backups", labelKey: "failover.title", Component: Backups, embedded: true }
 ]

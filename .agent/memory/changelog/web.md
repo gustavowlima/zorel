@@ -218,3 +218,6 @@
 2027-01-01 | the chat's memory note says where it was kept (about you, an agent's notes, a project); who uses a fact is said as "only in your chats" / "whoever is in the chat"; memoryChip texts removed | the owner showed only on hover, and a project's said "every agent"
 2027-01-01 | Customer chats: the box is the private line to the agent while the agent answers; "Answer Marta" stops it and makes the box the contact's, and only the person turns it | owner: with a selector of two beside the text, a note for the agent could reach the customer
 2027-01-01 | Customer chats: drafts per side in the chat's own store; opens on the conversation that waits; notes in a row share one card; "Waiting" stands on the connection's line | design review; a note that failed after changing sides came back in the contact's box
+2027-01-01 | WhatsApp and Telegram are connectors: in the store under Messages, on the Connectors page once connected; Settings › Channels is gone (it had never been in the menu) | owner: "WhatsApp is a connector"; "Channels" already names the team's conversations
+2027-01-01 | Customer chats is in the menu wherever a number can be linked, also with none; its empty column is not drawn | with no number there was no way to find it
+2027-01-01 | A connector's copied link opens its page (the address was missing the hash) | it opened Home

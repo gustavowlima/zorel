@@ -13,7 +13,7 @@ In order; each line leaves the repo working.
 - [x] T9 Routes, audit entries, interface words
 - [x] T10 Changelogs, agent memory, notices; all checks
 
-- [x] T11 Linking and limits in Settings › Channels
+- [x] T11 Linking and limits in Settings › Connectors
 - [x] T12 The screen: every connection in one list, the conversation, approvals, notes, taking over (`apps/web/src/screens/desk`)
 
 ## After this stage

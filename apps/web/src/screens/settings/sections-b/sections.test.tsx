@@ -47,7 +47,6 @@ vi.mock("./shell", () => ({
 vi.mock("../shell", () => ({ shell: { openExternal: vi.fn() } }))
 
 import Backups from "./backups"
-import Channels from "./channels"
 import Connectors from "./connectors"
 import { CATALOG, catalogBody } from "./rules/connectors"
 import Phone from "./phone"
@@ -338,8 +337,12 @@ test("Team: an admin changes roles and invites; a member sees only the people", 
 })
 
 const LOJA = { id: "n1", name: "Shop", phone: "5511987654321", state: "connected", problem: null, qr: null, dailyMessages: 50, dailyContacts: 5, pauseMinutes: 60, messagesToday: 3, contactsToday: 0 }
-test("Channels: linking WhatsApp warns first, then shows the code; a limit out of bounds isn't saved", async () => {
-  fake.answer.telegram = { tokenSet: false, fromEnv: false, users: 0, agentId: null, chosen: false, pairing: null }
+const NO_BOT = { tokenSet: false, fromEnv: false, users: 0, agentId: null, chosen: false, pairing: null }
+/** Connectors with nothing connected, and both of Zorel's own ways to talk on offer. */
+const plain = () => Object.assign(fake.answer, { signedIn: { signedIn: [], refused: [], accounts: {} }, google: { configured: false, connected: false, email: null }, servers: [], telegram: NO_BOT, overview: { available: true, numbers: [], chats: [] } })
+
+test("Connectors: linking WhatsApp from the store warns first, then shows the code; a limit out of bounds isn't saved", async () => {
+  plain()
   let numbers: unknown[] = []
   fake.answer.overview = () => ({ available: true, numbers, chats: [] })
   fake.answer.addNumber = () => {
@@ -347,8 +350,9 @@ test("Channels: linking WhatsApp warns first, then shows the code; a limit out o
     return numbers[0]
   }
   fake.answer.updateNumber = LOJA
-  view(<Channels />)
-  click(await screen.findByRole("button", { name: "Link a number" }))
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-whatsapp"))
   expect(await screen.findByText(/can block a number/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText("Name of the number"), { target: { value: " Shop " } })
   click(screen.getByRole("button", { name: "Show the QR code" }))
@@ -356,7 +360,7 @@ test("Channels: linking WhatsApp warns first, then shows the code; a limit out o
   expect(called("addNumber")).toEqual([["Shop"]])
   cleanup()
   numbers = [LOJA]
-  view(<Channels />)
+  view(<Connectors />)
   expect(await screen.findByText(/3 of 50 messages today/)).toBeTruthy()
   click(screen.getByRole("button", { name: "More actions: Shop" }))
   click(await screen.findByRole("menuitem", { name: "Limits" }))
@@ -367,20 +371,34 @@ test("Channels: linking WhatsApp warns first, then shows the code; a limit out o
   await waitFor(() => expect(called("updateNumber")).toEqual([["n1", { dailyMessages: 80, dailyContacts: 5, pauseMinutes: 60 }]]))
 })
 
-test("Channels: the bot's key is saved without staying on screen, and pairing shows the command to send", async () => {
-  fake.answer.telegram = { tokenSet: false, fromEnv: false, users: 0, agentId: null, chosen: false, pairing: null }
+test("Connectors: the Telegram bot's key is saved without staying on screen, and pairing shows the command to send", async () => {
+  plain()
   fake.answer.setTelegramToken = null
-  fake.answer.overview = { available: false, numbers: [], chats: [] }
-  view(<Channels />)
-  const field = await screen.findByLabelText("Bot key")
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  click(await screen.findByTestId("conn-add-telegram"))
+  const field = await screen.findByLabelText("Telegram key")
   fireEvent.change(field, { target: { value: " 123:abc " } })
-  click(screen.getByTestId("telegram-save"))
+  click(screen.getByTestId("token-go-telegram"))
   await waitFor(() => expect(called("setTelegramToken")).toEqual([["123:abc"]]))
   cleanup()
   fake.answer.telegram = { tokenSet: true, fromEnv: false, users: 2, agentId: "a1", chosen: true, pairing: { code: "XY12", until: 1 } }
-  view(<Channels />)
+  view(<Connectors />)
   expect(await screen.findByText("/pair XY12")).toBeTruthy()
   expect(screen.getByTestId("telegram-unpair")).toBeTruthy()
+})
+
+test("Connectors: 'Link a number' opens WhatsApp's page in the store, and it isn't offered where it can't be linked", async () => {
+  plain()
+  const at = () => render(<MemoryRouter initialEntries={[paths.connect("whatsapp")]}><Connectors /></MemoryRouter>)
+  at()
+  expect(within(await screen.findByTestId("conn-page-whatsapp")).getByText(/can block a number/)).toBeTruthy()
+  cleanup()
+  fake.answer.overview = { available: false, numbers: [], chats: [] }
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
+  expect(await screen.findByTestId("conn-add-telegram")).toBeTruthy()
+  expect(screen.queryByTestId("conn-add-whatsapp")).toBeNull()
 })
 
 test("Places: an invite is checked against its server; a wrong server cannot be connected", async () => {

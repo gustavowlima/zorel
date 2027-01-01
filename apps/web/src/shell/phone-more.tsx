@@ -9,7 +9,7 @@ import { usePhone } from "./phone-nav"
 import { moreLabel, TABS } from "./phone-tabs"
 import { usePrefs } from "./prefs"
 import { usePaused } from "./sidebar-foot"
-import { useShell } from "./store"
+import { hasDesk, useShell } from "./store"
 import { TopBar } from "./top-bar"
 
 export default function PhoneMore() {
@@ -22,7 +22,7 @@ export default function PhoneMore() {
   const link = (Icon: ZIcon, title: string, path: string, count = 0) => (
     <SettingLink key={path} lead={<Icon size={20} aria-hidden />} title={title} {...(count > 0 && { end: <span className="flex items-center gap-2 text-small text-fg-muted"><i className="size-2 rounded-full bg-warning" aria-hidden />{count}</span> })} onPress={() => navigate(path)} />
   )
-  const places = mergePlaces(prefs.places, PLACES.map((p) => p.id)).flatMap((id) => PLACES.filter((p) => p.id === id && (!p.needs || desk.numbers.length > 0) && !p.tool && !TABS.includes(p.id)))
+  const places = mergePlaces(prefs.places, PLACES.map((p) => p.id)).flatMap((id) => PLACES.filter((p) => p.id === id && (!p.needs || hasDesk(desk)) && !p.tool && !TABS.includes(p.id)))
   return (
     <Page>
       <TopBar title={moreLabel()} />

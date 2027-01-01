@@ -109,7 +109,7 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
           </div>
         </div>
         <div className="mx-auto flex w-full max-w-(--chat-w) flex-none flex-col gap-2 px-6 pb-(--inset-card) phone:px-3">
-          {offline && <Note tone="warning">{m("offline", { number: number.name })} <Button size="sm" onPress={() => navigate(paths.channels)}>{m("openNumbers")}</Button></Note>}
+          {offline && <Note tone="warning">{m("offline", { number: number.name })} <Button size="sm" onPress={() => navigate(paths.connectors)}>{m("openNumbers")}</Button></Note>}
           {problem && <Note tone="danger">{problem}</Note>}
           <ReplyBox key={c.id} conversation={c} to={to} onTurn={c.chatId ? turn : undefined} name={name} agent={agent} offline={offline} asking={asks.length > 0} onGuide={guide} onSent={() => (messages.reload(), onChanged())} />
         </div>

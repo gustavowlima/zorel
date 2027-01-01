@@ -17,7 +17,7 @@ import { json, noteActivity } from "#server/routines/time-profile"
 export const TELEGRAM_KEY = "TELEGRAM_BOT_TOKEN"
 const USERS = "telegramUsers" // JSON: paired Telegram accounts, each with its person
 const CHATS = "telegramChats" // JSON: Telegram chat id → Zorel chat id
-export const TELEGRAM_AGENT = "telegramAgent" // the agent that answers Telegram (Settings › Channels); unset: the one used last
+export const TELEGRAM_AGENT = "telegramAgent" // the agent that answers Telegram (Settings › Connectors); unset: the one used last
 const OFFSET = "telegramOffset" // the next update to read
 const PAIR_MS = 10 * 60_000
 const POLL_S = 25 // Telegram holds the request open this long when there's nothing new
@@ -211,7 +211,7 @@ export const TelegramChannel = Layer.effectDiscard(
             yield* store.setPreference(USERS, JSON.stringify([...users.map((x) => ({ id: x.account, personId: x.id })), { id: from, personId: code.personId }]))
             return yield* say(token, m.chat.id, "Paired with Zorel. Send a message to start; /new starts a new chat.")
           }
-          return yield* say(token, m.chat.id, "This bot is private. To use it, open Zorel › Settings › Channels and send /pair with the code shown there.")
+          return yield* say(token, m.chat.id, "This bot is private. To use it, open Zorel › Settings › Connectors and send /pair with the code shown there.")
         }
         const command = COMMANDS[text]
         if (command) return yield* say(token, m.chat.id, yield* command(m.chat.id))

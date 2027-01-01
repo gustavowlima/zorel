@@ -3,7 +3,7 @@
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
 import { Pause } from "@zorel/icons"
-import { Banner } from "@zorel/ui"
+import { Banner, cx } from "@zorel/ui"
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
 import { Loading } from "../components/loaded"
@@ -96,7 +96,8 @@ export function Frame() {
         {!phone && <AppHeader onPalette={openPalette} column={{ open: listsOpen, toggle: ownMenu ? undefined : toggleSidebar }} />}
         <div className="flex min-h-0 flex-1">
         {!phone && <Rail pause={pause} lists={{ open: listsOpen, toggle: toggleSidebar }} />}
-        {column === "menu" && <aside className={COLUMN} ref={setSide} />}
+        {/* With no number linked the customer chats have no list, and an empty column would be a hole. */}
+        {column === "menu" && <aside className={cx(COLUMN, here === "nav-desk" && "empty:hidden")} ref={setSide} />}
         {!phone && !ownMenu && (listsOpen || sliding) && (
           <div ref={lists} className="flex w-62 flex-none justify-end overflow-hidden transition-[width,opacity] duration-240 ease-out data-[closed]:w-0 data-[closed]:opacity-0 data-[sliding]:starting:w-0 data-[sliding]:starting:opacity-0 motion-reduce:transition-none"
             data-closed={!listsOpen || undefined} data-sliding={sliding || undefined} inert={!listsOpen}>

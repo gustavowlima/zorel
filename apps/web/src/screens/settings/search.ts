@@ -145,6 +145,8 @@ const SPOTS: readonly Spot[] = [
   { section: "devices", title: "people.devices" },
   { section: "devices", title: "people.another", hint: "people.anotherHint", anchor: "people.devices" },
   { section: "phone", title: "phone.devices", hint: "phone.intro" },
+  { section: "connectors", title: () => "WhatsApp" },
+  { section: "connectors", title: "channels.telegram", hint: "channels.telegramIntro" },
   { section: "connectors", title: "settings.customConnectors" },
   { section: "mcp", title: () => programs("add"), hint: () => programs("lede") },
   { section: "suggestions", title: "suggest.title" },

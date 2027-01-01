@@ -18,6 +18,8 @@ export interface Desk {
   numbers: readonly WhatsAppNumber[]
   conversationOf: ReadonlyMap<string, string>
 }
+/** Whether the person can have customer conversations here. With no number yet, the place itself offers to link one. */
+export const hasDesk = (desk: Desk) => desk.available || desk.numbers.length > 0
 const NO_DESK: Desk = { asked: false, available: false, numbers: [], conversationOf: new Map() }
 
 export interface ShellData {

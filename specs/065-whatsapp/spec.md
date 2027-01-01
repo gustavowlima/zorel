@@ -165,7 +165,8 @@ person's choice.
 ## The screen (second stage)
 
 - It is a **place of its own**, "Customer chats" ("Atendimento"), beside the chats: these are other people's conversations, not the person's
-  with their agents. It is in the rail only when a number is linked. An agent's chat for a conversation opens there, and is in no other list.
+  with their agents. It is in the rail wherever a number can be linked, and with none it offers to. The numbers themselves are a connector:
+  in the store, and on the Connectors page. An agent's chat for a conversation opens there, and is in no other list.
 - **Every connection in one list**, the latest first, with a filter. The channel's mark is on each contact's picture, and "WhatsApp · Shop"
   is over the open conversation: with several connections nobody should wonder where words go.
 - **Each message on our side is signed**: the agent, the agent with "you approved", you, or you on the phone.

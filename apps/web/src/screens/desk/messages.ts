@@ -2,7 +2,7 @@ import { defineMessages } from "../../state/messages"
 
 export const m = defineMessages({
   en: {
-    all: "All", waiting: "Waiting", unread: "New", filter: "Show", search: "Search conversations", connection: "Connection", everyConnection: "All connections", manage: "Manage connections",
+    all: "All", waiting: "Waiting", unread: "New", filter: "Show", search: "Search conversations", connection: "Connection", everyConnection: "All connections", manage: "Open Connectors",
     bring: "Bring a conversation", bringLead: "Zorel reads a conversation only after you give it to an agent, and only from then on.",
     noneTitle: "No conversations here yet", noneHint: "Choose who an agent should answer. The rest of your WhatsApp stays on the phone.", noMatch: "Nothing found", noWaiting: "Nothing waits for you", noUnread: "No new messages",
     noNumberTitle: "Answer your customers from here", noNumberHint: "Link a WhatsApp number and choose which conversations your agents answer.", connect: "Link a number",
@@ -19,7 +19,7 @@ export const m = defineMessages({
     image: "Photo", video: "Video", voice: "Voice message", audio: "Audio", document: "File", sticker: "Sticker", location: "Location", contact: "Contact", poll: "Poll", onThePhone: "open it on the phone"
   },
   "pt-BR": {
-    all: "Todas", waiting: "Esperando", unread: "Novas", filter: "Mostrar", search: "Buscar conversas", connection: "Conexão", everyConnection: "Todas as conexões", manage: "Gerenciar conexões",
+    all: "Todas", waiting: "Esperando", unread: "Novas", filter: "Mostrar", search: "Buscar conversas", connection: "Conexão", everyConnection: "Todas as conexões", manage: "Abrir Conectores",
     bring: "Trazer uma conversa", bringLead: "O Zorel só lê uma conversa depois que você a entrega a um agente, e só dali em diante.",
     noneTitle: "Nenhuma conversa aqui ainda", noneHint: "Escolha quem um agente deve atender. O resto do seu WhatsApp continua só no celular.", noMatch: "Nada encontrado", noWaiting: "Nada espera por você", noUnread: "Nenhuma mensagem nova",
     noNumberTitle: "Atenda seus contatos por aqui", noNumberHint: "Conecte um número do WhatsApp e escolha quais conversas seus agentes atendem.", connect: "Conectar número",
