@@ -7,7 +7,7 @@
 import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
 import { connectorsNamed } from "@zorel/contracts/connector-name"
 import { ASK_TOOL_NAME, type AgentOverride } from "@zorel/contracts/events"
-import { handleOf } from "#server/memory/context"
+import { handleOf, TASTE_RULE, TRYOUT_RULE } from "#server/memory/context"
 import { PROVIDERS } from "#server/engines"
 import { APPARMOR, apparmorProfile, dockerRunArgs, IMAGE, PROFILE } from "#server/setup/plan"
 
@@ -165,7 +165,7 @@ export const MEMORY_TOOL = {
 export const REMEMBER_TOOL = {
   name: "zorel_remember",
   description:
-    "Keep a durable fact the user just told you or confirmed (a preference, a decision, how they work), so later chats know it. text: one short self-contained sentence in the third person (\"Prefers small PRs\"). about, by who needs it: 'agent' (only you, for your own job: a rule, format or routine of your role no other agent would follow), 'project' (a fact or decision of this project, how what it builds must behave included) or 'user' (every agent: the user's preferences, how they want work done whoever does it, how agents work together; also when in doubt). topics: the things it's about, named as they'd be anywhere (\"Deploy\", \"Vercel\"), so it's found by association later. replaces: the text of an existing memory it corrects, if any. Never your own guess, nothing temporary (\"this week\"), never a credential. Don't mention it in your reply: the user sees a note with Undo.",
+    `Keep a durable fact the user just told you or confirmed (a preference, a decision, how they work), so later chats know it. text: one short self-contained sentence in the third person ("Prefers small PRs"). about, by who needs it: 'agent' (only you, for your own job: a rule, format or routine of your role no other agent would follow), 'project' (a fact or decision of this project, how what it builds must behave included) or 'user' (every agent: the user's preferences, how they want work done whoever does it, how agents work together; also when in doubt). ${TASTE_RULE} topics: the things it's about, named as they'd be anywhere ("Deploy", "Vercel"), so it's found by association later. replaces: the text of an existing memory it corrects, if any. Never your own guess, nothing temporary ("this week"), never ${TRYOUT_RULE}, never a credential. Don't mention it in your reply: the user sees a note with Undo.`,
   inputSchema: {
     properties: { text: { type: "string" }, about: { type: "string", enum: ["user", "project", "agent"] }, topics: { type: "array", items: { type: "string" } }, replaces: { type: "string" } },
     required: ["text", "about"]
