@@ -63,7 +63,7 @@ test("a conversation says by which connection it came, and who wrote each messag
 test("the box opens on the agent, words for it never go to the contact, and each keeps its draft", async () => {
   open()
   fireEvent.click(await screen.findByRole("button", { name: "Answer Marta" }))
-  fireEvent.change(await screen.findByLabelText("Write to Marta on WhatsApp"), { target: { value: "Hello Marta" } })
+  fireEvent.change(await screen.findByLabelText("Write to Marta"), { target: { value: "Hello Marta" } })
   fireEvent.click(screen.getByRole("button", { name: "Give back to Bia" }))
   const note = screen.getByLabelText("Guide Bia on this conversation") as HTMLInputElement
   expect(note.value).toBe("")
@@ -72,7 +72,7 @@ test("the box opens on the agent, words for it never go to the contact, and each
   await waitFor(() => expect(engine.chats.send).toHaveBeenCalledWith("chat-Marta", { text: "Offer 10%" }))
   expect(engine.whatsapp.write).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Answer Marta" }))
-  const back = await screen.findByLabelText("Write to Marta on WhatsApp") as HTMLInputElement
+  const back = await screen.findByLabelText("Write to Marta") as HTMLInputElement
   expect(back.value).toBe("Hello Marta")
   fireEvent.keyDown(back, { key: "Enter" })
   await waitFor(() => expect(engine.whatsapp.write).toHaveBeenCalledWith("Marta", "Hello Marta"))
@@ -86,9 +86,9 @@ test("a note that didn't go returns to the agent's box, never to the contact's",
   fireEvent.change(note, { target: { value: "She pays late" } })
   fireEvent.keyDown(note, { key: "Enter" })
   fireEvent.click(screen.getByRole("button", { name: "Answer Marta" }))
-  await screen.findByLabelText("Write to Marta on WhatsApp")
+  await screen.findByLabelText("Write to Marta")
   await act(async () => fail(new Error("offline")))
-  expect((screen.getByLabelText("Write to Marta on WhatsApp") as HTMLInputElement).value).toBe("")
+  expect((screen.getByLabelText("Write to Marta") as HTMLInputElement).value).toBe("")
   fireEvent.click(screen.getByRole("button", { name: "Give back to Bia" }))
   expect((screen.getByLabelText("Guide Bia on this conversation") as HTMLInputElement).value).toBe("She pays late")
 })
@@ -118,11 +118,11 @@ test("the box is the contact's only once the agent stopped, and the agent's at o
   open()
   fireEvent.click(await screen.findByRole("button", { name: "Answer Marta" }))
   expect(engine.whatsapp.takeOver).toHaveBeenCalledWith("Marta")
-  expect(screen.queryByLabelText("Write to Marta on WhatsApp")).toBeNull()
+  expect(screen.queryByLabelText("Write to Marta")).toBeNull()
   await act(async () => stopped())
-  expect(screen.getByLabelText("Write to Marta on WhatsApp")).toBeTruthy()
+  expect(screen.getByLabelText("Write to Marta")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Give back to Bia" }))
-  expect(screen.queryByLabelText("Write to Marta on WhatsApp")).toBeNull()
+  expect(screen.queryByLabelText("Write to Marta")).toBeNull()
 })
 
 const at = (pausedUntil: number | null) => (
@@ -140,7 +140,7 @@ test("an answer from the phone doesn't turn a note being written into a message 
 
 test("a conversation the person is answering opens on the contact, and can be given back", async () => {
   render(at(Date.now() + 60_000))
-  expect(screen.getByLabelText("Write to Marta on WhatsApp")).toBeTruthy()
+  expect(screen.getByLabelText("Write to Marta")).toBeTruthy()
   fireEvent.click(await screen.findByRole("button", { name: "Give back to Bia" }))
   await waitFor(() => expect(engine.whatsapp.handBack).toHaveBeenCalledWith("Marta"))
 })
