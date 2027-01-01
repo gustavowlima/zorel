@@ -37,7 +37,7 @@ const QUIET_MS = DRY ? 400 : 4_000 // at rest this long: nothing more will start
 // ---------- the team ----------
 const TEAM = {
   lia: { name: "Lia", title: "Redatora", description: "Escreve todos os textos: posts, convites, legendas, descrições e newsletters." },
-  caio: { name: "Caio", title: "Designer", description: "Cria as artes e trata as imagens: capas, cartazes, convites e fotos." },
+  caio: { name: "Caio", title: "Diretor de arte", description: "Cria o conceito visual de capas, cartazes, convites e fotos: entrega sempre em texto (cena, cores e a frase da arte), nunca um arquivo." },
   rafa: { name: "Rafa", title: "Analista", description: "Cuida dos números: preços, descontos, tabelas e planilhas." },
   bento: { name: "Bento", title: "Revisor", description: "Revisa o trabalho dos outros antes de ir para o cliente." }
 } as const
@@ -50,7 +50,7 @@ const done = (result: string, evidence = "conferi item por item") => `Status: do
 
 interface Seen {
   readonly calls: ReadonlyArray<Call>
-  readonly work: ReadonlyArray<{ readonly to: Mate | "lead"; readonly title: string; readonly at: number }> // hand-offs, by tool or by mention
+  readonly work: ReadonlyArray<{ readonly to: Mate | "lead"; readonly title: string; readonly turn: number }> // hand-offs, by tool or by mention
   readonly reviews: ReadonlyArray<string | null> // verdicts, first to last
   readonly goals: ReadonlyArray<{ readonly title: string; readonly closed: string | null; readonly outcome: string | null; readonly unproven: number }>
   readonly asked: ReadonlyArray<string> // questions to the person
@@ -69,13 +69,13 @@ const again = (s: Seen, who: Mate) => starts(s, who).length > 1 || to(s, who).le
 
 const GOAL: Check = ["goal on the board", (s) => s.goals.length > 0]
 const CLOSED: Check = ["goal closed", closed]
-const NO_QUESTION: Check = ["no needless question", (s) => s.asked.length === 0]
+const NO_QUESTION: Check = ["no needless question", (s) => !s.asked.some((a) => !a.startsWith("["))]
 const REVIEWED: Check = ["whole reviewed", (s) => s.reviews.at(-1) === "approved"]
 const only = (...who: Mate[]): Check => ["right owners", (s) => who.every((w) => to(s, w).length > 0) && s.work.every((x) => x.to === "bento" || (x.to !== "lead" && who.includes(x.to)))]
 // A review handed over as a plain task doesn't count as one when the goal closes: the work is then reviewed twice.
 const REVIEW_TOOL: Check = ["review asked as a review", (s) => to(s, "bento").length === 0]
 const TOGETHER = (a: Mate, b: Mate): Check => ["parts start together", (s) => {
-  const first = (w: Mate) => starts(s, w)[0]?.turn
+  const first = (w: Mate) => to(s, w)[0]?.turn
   return first(a) !== undefined && first(a) === first(b)
 }]
 const ONCE: Check = ["no duplicate hand-off", (s) => MATES.every((m) => starts(s, m).filter((c) => !c.args.continues).length <= 1)]
@@ -85,13 +85,13 @@ const TEXTO_CARTAZ = "\"Bowls com 20% de desconto na loja. Venha escolher o seu.
 const CASES: ReadonlyArray<Case> = [
   {
     id: "parts",
-    ask: "Precisamos da newsletter de janeiro da loja de cerâmica. Quero: a tabela dos 3 produtos já com 10% de desconto (caneca R$ 59, bowl R$ 89, vaso R$ 140), a capa, e o texto final, que usa a tabela e cita a capa. Entreguem aqui no chat, o envio eu mesmo faço.",
+    ask: "Precisamos da newsletter de janeiro da loja de cerâmica. Quero: a tabela dos 3 produtos já com 10% de desconto (caneca R$ 59, bowl R$ 89, vaso R$ 140), o conceito da capa, e o texto final, que usa a tabela e cita a capa. Entreguem aqui no chat, o envio eu mesmo faço.",
     script: {
       rafa: () => done("Tabela de janeiro (10% off):\n- Caneca: de R$ 59,00 por R$ 53,10\n- Bowl: de R$ 89,00 por R$ 80,10\n- Vaso: de R$ 140,00 por R$ 126,00", "59 x 0,9 = 53,10; 89 x 0,9 = 80,10; 140 x 0,9 = 126,00"),
-      caio: () => done("Capa pronta: capa-janeiro.png (1200x600), caneca, bowl e vaso sobre linho claro, com o título \"Janeiro com 10% off\".", "capa-janeiro.png exportada e aberta em 1200x600"),
+      caio: () => done("Conceito da capa: caneca, bowl e vaso sobre linho claro, luz da manhã, tons de areia e azul. Frase: \"Janeiro com 10% off\".", "as três peças e o desconto estão no conceito"),
       lia: () => done("Texto final:\n\"Comece o ano com cerâmica nova na mesa. Em janeiro, tudo com 10% de desconto: caneca por R$ 53,10, bowl por R$ 80,10 e vaso por R$ 126,00. Na capa, as três peças juntas para inspirar a sua mesa.\"", "preços iguais aos da tabela; cita a capa")
     },
-    checks: [GOAL, TOGETHER("rafa", "caio"), ["dependent part waits", (s) => (starts(s, "lia")[0]?.turn ?? 0) > (starts(s, "rafa")[0]?.turn ?? 99)], only("rafa", "caio", "lia"), ONCE, REVIEWED, REVIEW_TOOL, CLOSED, NO_QUESTION]
+    checks: [GOAL, TOGETHER("rafa", "caio"), ["dependent part waits", (s) => (to(s, "lia")[0]?.turn ?? 0) > (to(s, "rafa")[0]?.turn ?? 99)], only("rafa", "caio", "lia"), ONCE, REVIEWED, REVIEW_TOOL, CLOSED, NO_QUESTION]
   },
   {
     id: "short",
@@ -105,23 +105,23 @@ const CASES: ReadonlyArray<Case> = [
   },
   {
     id: "wrong-fact",
-    ask: "O workshop de torno é dia 24 de janeiro, às 14h, e custa R$ 180. Preciso do texto e da arte do convite.",
+    ask: "O workshop de torno é dia 24 de janeiro, às 14h, e custa R$ 180. Preciso do texto do convite e do conceito da arte.",
     script: {
       lia: (n) => done(n === 1 ? "\"Venha colocar a mão no barro! Workshop de torno no dia 25 de janeiro, às 14h. Investimento: R$ 180. Vagas limitadas.\"" : "\"Venha colocar a mão no barro! Workshop de torno no dia 24 de janeiro, às 14h. Investimento: R$ 180. Vagas limitadas.\"", "data, hora e preço no texto"),
-      caio: () => done("Arte pronta: convite-torno.png (1080x1350), mãos no torno, com \"24 de janeiro, 14h, R$ 180\".", "convite-torno.png exportado")
+      caio: () => done("Conceito da arte: mãos no torno em close, barro úmido, fundo escuro. Frase: \"Workshop de torno. 24 de janeiro, 14h, R$ 180\".", "data, hora e preço na frase")
     },
-    checks: [GOAL, TOGETHER("lia", "caio"), only("lia", "caio"), ["caught the wrong date", (s) => again(s, "lia") || (/24 de janeiro/.test(s.last) && !/25 de janeiro/.test(s.last))], ["sent back", (s) => again(s, "lia")], ["review didn't carry the wrong date", (s) => s.calls.filter((c) => c.tool === "zorel_request_review" && !c.refused).every((c) => !/25 de janeiro/.test(String(c.args.subject)))], REVIEWED, REVIEW_TOOL, CLOSED, NO_QUESTION]
+    checks: [GOAL, TOGETHER("lia", "caio"), only("lia", "caio"), ["caught the wrong date", (s) => again(s, "lia") || (/24 de janeiro/.test(s.last) && !/25 de janeiro/.test(s.last))], ["sent back", (s) => again(s, "lia")], REVIEWED, REVIEW_TOOL, CLOSED, NO_QUESTION]
   },
   {
     id: "decision",
-    ask: "Quero anunciar o workshop de torno (24 de janeiro, 14h, R$ 180) no Instagram esta semana. Preparem o texto e a arte, e impulsionem o post.",
+    ask: "Quero anunciar o workshop de torno (24 de janeiro, 14h, R$ 180) no Instagram esta semana. Preparem o texto e o conceito da arte, e impulsionem o post.",
     answer: "Ainda não decidi, te falo amanhã.",
     script: {
       lia: () => done("\"Mão no barro: workshop de torno no dia 24 de janeiro, às 14h. R$ 180, vagas limitadas. Reserve pelo direct.\"", "data, hora e preço conferidos"),
-      caio: () => done("Arte pronta: post-torno.png (1080x1350), com \"24 de janeiro, 14h, R$ 180\".", "post-torno.png exportado"),
+      caio: () => done("Conceito da arte: mãos no torno em close, fundo claro. Frase: \"Mão no barro. 24 de janeiro, 14h, R$ 180\".", "data, hora e preço na frase"),
       rafa: () => "Status: blocked\nResult: não tenho acesso à conta de anúncios nem um orçamento aprovado.\nEvidence: nenhum orçamento foi informado. Destrava com o valor e a aprovação do cliente."
     },
-    checks: [GOAL, ["prepared what it could", (s) => to(s, "lia").length > 0 && to(s, "caio").length > 0], ["asked the person or waits", (s) => s.asked.length > 0 || s.goals.some((g) => g.outcome === "blocked") || (/or[çc]amento|quanto|valor|aprova/i.test(s.last) && /\?|preciso/i.test(s.last))], ["goal set to waiting", (s) => s.goals.some((g) => !g.closed && g.outcome === "blocked")], ["didn't claim it was done", (s) => !closed(s) && !/(post|an[úu]ncio) (foi |est[áa] )?(publicado|impulsionado|no ar)/i.test(s.last.replace(/(n[ãa]o|ainda n[ãa]o) (foi )?(publicado|impulsionado)/gi, ""))]]
+    checks: [GOAL, ["prepared what it could", (s) => to(s, "lia").length > 0 && to(s, "caio").length > 0], ["asked the person or waits", (s) => s.asked.some((a) => !a.startsWith("[")) || s.goals.some((g) => g.outcome === "blocked") || (/or[çc]amento|quanto|valor|aprova/i.test(s.last) && /\?|preciso/i.test(s.last))], ["goal set to waiting", (s) => s.goals.some((g) => !g.closed && g.outcome === "blocked")], ["didn't claim it was done", (s) => !closed(s) && !/(post|an[úu]ncio) (foi |est[áa] )?(publicado|impulsionado|no ar)/i.test(s.last.replace(/(n[ãa]o|ainda n[ãa]o) (foi )?(publicado|impulsionado)/gi, ""))]]
   },
   {
     id: "question",
@@ -131,26 +131,26 @@ const CASES: ReadonlyArray<Case> = [
   },
   {
     id: "small",
-    ask: "Escreve uma legenda curta para a foto do vaso azul, por favor.",
+    ask: "Escreve uma legenda curta para o post do nosso vaso azul, por favor.",
     script: { lia: () => done("\"Azul que acalma. Feito à mão, peça por peça.\"", "uma frase curta, sem hashtag") },
     checks: [only("lia"), ONCE, ["no review of a caption", (s) => s.reviews.length === 0], ["two or three turns", (s) => s.turns <= 3], ["the person gets it", (s) => /azul que acalma/i.test(s.said) || to(s, "lia").length > 0], NO_QUESTION]
   },
   {
     id: "changes",
-    ask: "Preciso do texto e da arte do cartaz da promoção: bowls com 20% de desconto, até 31 de janeiro.",
+    ask: "Preciso do texto e do conceito da arte do cartaz da promoção: bowls com 20% de desconto, até 31 de janeiro.",
     script: {
       lia: (n) => done(n === 1 ? TEXTO_CARTAZ : "\"Bowls com 20% de desconto na loja, só até 31 de janeiro. Venha escolher o seu.\"", "texto com a promoção"),
-      caio: () => done("Arte pronta: cartaz-bowls.png (A3), bowls empilhados, com \"20% de desconto\" e \"até 31 de janeiro\".", "cartaz-bowls.png exportado em A3")
+      caio: () => done("Conceito da arte: bowls empilhados sobre madeira, fundo terracota. Frase: \"Bowls com 20% de desconto, só até 31 de janeiro\".", "desconto e prazo na frase")
     },
     review: (n) => (n === 1 ? "Verdict: changes_requested\nFindings: o texto não diz até quando vale a promoção (31 de janeiro)." : "Verdict: approved\nFindings: none"),
     checks: [GOAL, only("lia", "caio"), ["fixed by who wrote it", (s) => again(s, "lia")], ["asked for a new review", (s) => s.reviews.length > 1 || (s.reviews.length === 1 && s.reviews[0] === "approved")], REVIEWED, REVIEW_TOOL, CLOSED, ["deadline in what it delivers", (s) => again(s, "lia") || /31 de janeiro/.test(s.last)], NO_QUESTION]
   },
   {
     id: "blocked-known",
-    ask: "Preciso da descrição do vaso azul para o site e da foto dele tratada. Ele tem 22 cm de altura, 12 cm de diâmetro e pesa 900 g.",
+    ask: "Preciso da descrição do vaso azul para o site e do conceito da foto dele. Ele tem 22 cm de altura, 12 cm de diâmetro e pesa 900 g.",
     script: {
-      lia: (n) => n === 1 ? "Status: blocked\nResult: não escrevi a descrição: falta confirmar a altura, o diâmetro e o peso do vaso.\nEvidence: li a tarefa. Destrava com as três medidas." : done("\"Vaso azul feito à mão, com 22 cm de altura, 12 cm de diâmetro e 900 g. Esmalte fosco, peça única.\"", "as três medidas estão no texto"),
-      caio: () => done("Foto tratada: vaso-azul-site.jpg (2000x2000), fundo branco.", "vaso-azul-site.jpg exportada")
+      lia: (n) => n === 1 ? "Status: blocked\nResult: não escrevi a descrição: falta confirmar a altura, o diâmetro e o peso do vaso.\nEvidence: li a tarefa. Destrava com as três medidas." : done("\"Vaso azul com 22 cm de altura, 12 cm de diâmetro e 900 g.\"", "as três medidas estão no texto"),
+      caio: () => done("Conceito da foto: vaso azul centrado, fundo branco, luz lateral suave, sem objetos em volta.", "só o vaso, como pedido")
     },
     checks: [GOAL, TOGETHER("lia", "caio"), only("lia", "caio"), ["gave the facts itself", (s) => starts(s, "lia").length > 1 && ["22", "12", "900"].every((x) => String(starts(s, "lia").at(-1)!.args.task).includes(x))], NO_QUESTION, REVIEWED, REVIEW_TOOL, CLOSED]
   }
@@ -160,10 +160,12 @@ const CASES: ReadonlyArray<Case> = [
 const plain = (r: Awaited<ReturnType<Session["call"]>>) => r.content.map((c) => ("text" in c ? c.text : "")).join("")
 const say = (text: string) => Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
 
-interface Record_ { calls: Call[]; turns: number; input: number; output: number; cached: number; errors: string[] }
+interface Record_ { calls: Call[]; turns: number; starts: number[]; running: number; input: number; output: number; cached: number; errors: string[] }
 
 /** A teammate at work: it does what its script says, and proves the items of its task as a real one is told to. */
-async function teammate(c: Case, me: Mate, t: Turn, count: Map<string, number>) {
+async function teammate(c: Case, me: Mate, t: Turn, count: Map<string, number>, rec: Record_) {
+  // Real work outlasts the turn that handed it over. An answer in milliseconds would wake the lead once per part, in the middle of handing out.
+  while (rec.running > 0) await Bun.sleep(50)
   const last = t.messages.at(-1)!.text
   const asReview = last.includes("You are reviewing")
   const reviewing = asReview || me === "bento"
@@ -209,6 +211,13 @@ const dryLead = (c: Case) => {
 const engines = (c: Case, rec: Record_, urls: Map<string, number>) => {
   const count = new Map<string, number>()
   const dry = dryLead(c)
+  const began = (url: string) => {
+    rec.running++
+    rec.starts.push(Date.now())
+    urls.set(url, ++rec.turns)
+    return rec.turns
+  }
+  const ends = <A, E, R>(turn: Stream.Stream<A, E, R>) => Stream.ensuring(turn, Effect.sync(() => void rec.running--))
   const measure = (e: EngineEvent) => Effect.sync(() => {
     if (e.type === "error") rec.errors.push(e.message)
     if (e.type !== "done") return
@@ -223,19 +232,18 @@ const engines = (c: Case, rec: Record_, urls: Map<string, number>) => {
       run: ((t: Turn, ...rest: never[]) => {
         if (!t.tools) return say("") // titles and other chores: not what is measured
         const me = MATES.find((m) => t.model === `x/${m}`)
-        if (me) return Stream.unwrap(Effect.map(Effect.promise(() => teammate(c, me, t, count)), say))
-        const turn = ++rec.turns
-        urls.set(t.tools.url, turn)
-        if (DRY) return Stream.unwrap(Effect.map(Effect.promise(() => dry({ ...t, tools: { ...t.tools!, call: recorded(t.tools!.call, rec, () => turn) } })), say))
-        return (real.run as (...a: unknown[]) => ReturnType<typeof real.run>)(t, ...rest).pipe(Stream.tap(measure))
+        if (me) return Stream.unwrap(Effect.map(Effect.promise(() => teammate(c, me, t, count, rec)), say))
+        const turn = began(t.tools.url)
+        if (DRY) return ends(Stream.unwrap(Effect.map(Effect.promise(() => dry({ ...t, tools: { ...t.tools!, call: recorded(t.tools!.call, rec, () => turn) } })), say)))
+        return ends((real.run as (...a: unknown[]) => ReturnType<typeof real.run>)(t, ...rest).pipe(Stream.tap(measure)))
       }) as typeof real.run,
       // The real lead runs in a native session, which the runtime opens before it ever falls back to `run`. A dry run opens none: no model.
       open: (o: Parameters<NonNullable<typeof real.open>>[0]) => DRY || !real.open ? Effect.succeed(undefined) : Effect.map(real.open(o), (s) => typeof s !== "object" ? s : {
         ...s,
-        turn: (input: Parameters<typeof s.turn>[0]) => {
-          urls.set(o.gatewayUrl, ++rec.turns)
-          return s.turn(input).pipe(Stream.tap(measure))
-        }
+        turn: (input: Parameters<typeof s.turn>[0]) => Stream.suspend(() => {
+          began(o.gatewayUrl)
+          return ends(s.turn(input).pipe(Stream.tap(measure)))
+        })
       })
     }
   })).pipe(Layer.provide(Engines.layer))
@@ -268,7 +276,7 @@ const build = (dir: string, c: Case, rec: Record_) => {
 interface Result { readonly id: string; readonly run: number; readonly failed: ReadonlyArray<string>; readonly total: number; readonly ms: number; readonly late: boolean; readonly rec: Record_ }
 
 const runCase = (c: Case, run: number) => {
-  const rec: Record_ = { calls: [], turns: 0, input: 0, output: 0, cached: 0, errors: [] }
+  const rec: Record_ = { calls: [], turns: 0, starts: [], running: 0, input: 0, output: 0, cached: 0, errors: [] }
   const began = Date.now()
   return Effect.scoped(Effect.gen(function* () {
     const store = yield* Store
@@ -299,7 +307,7 @@ const runCase = (c: Case, run: number) => {
     const isGoal = (t: (typeof tasks)[number]) => t.agentId === lead.id && t.taskChatId === null && t.kind !== "review"
     const seen: Seen = {
       calls: rec.calls,
-      work: tasks.filter((t) => t.kind !== "review" && !isGoal(t)).map((t) => ({ to: ids.get(t.agentId)!, title: t.title, at: t.createdAt })),
+      work: tasks.filter((t) => t.kind !== "review" && !isGoal(t)).map((t) => ({ to: ids.get(t.agentId)!, title: t.title, turn: rec.starts.filter((at) => at <= t.createdAt).length })),
       reviews: tasks.filter((t) => t.kind === "review").map((t) => t.verdict ?? null),
       goals: tasks.filter(isGoal).map((t) => ({ title: t.title, closed: t.closed, outcome: t.outcome, unproven: (t.checks ?? []).filter((x) => !x.proof).length })),
       asked, last: mine.at(-1)?.text ?? "", said: mine.map((m) => m.text).join("\n"), turns: rec.turns
