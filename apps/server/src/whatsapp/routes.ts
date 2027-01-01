@@ -17,10 +17,6 @@ import { phoneOf } from "./words"
 
 const SHOWN = 300 // shortcut: a conversation shows its latest messages; add paging when one passes this
 
-const messageView = ({ id, fromMe, agentId, personId, kind, text, at, state }: WhatsAppMessageRow): WhatsAppMessage => ({
-  id, from: !fromMe ? "contact" : agentId ? "agent" : personId ? "zorel" : "phone", agentId, approved: agentId !== null && personId !== null, kind, text, at, state
-})
-
 export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
@@ -28,6 +24,9 @@ export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
     const audit = yield* Audit
     const whatsapp = yield* WhatsApp
 
+    const messageView = ({ conversationId, id, fromMe, agentId, personId, kind, text, audio, at, state }: WhatsAppMessageRow): WhatsAppMessage => ({
+      id, from: !fromMe ? "contact" : agentId ? "agent" : personId ? "zorel" : "phone", agentId, approved: agentId !== null && personId !== null, kind, text, at, state, audio: audio && { seconds: audio.seconds, wave: audio.wave }, hearing: whatsapp.voiceOf(conversationId, id)
+    })
     const numberView = (row: WhatsAppNumberRow) =>
       Effect.map(personZone(store, row.ownerId), (zone): WhatsAppNumber => {
         const { messagesToday, contactsToday } = countOn(row, localDate(Date.now(), zone))
@@ -57,6 +56,13 @@ export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
       })
     /** One an agent has: only those have messages here. */
     const myGiven = (id: string) => Effect.flatMap(myConversation(id), (mine) => (mine.conversation.agentId ? Effect.succeed(mine) : Effect.fail(new HttpApiError.NotFound())))
+    const myVoice = (id: string, messageId: string) =>
+      Effect.gen(function* () {
+        const { conversation, number } = yield* myGiven(id)
+        const message = yield* store.whatsappMessage(conversation.id, messageId)
+        if (!message?.audio) return yield* new HttpApiError.NotFound()
+        return { message, numberId: number.id, conversationId: conversation.id, id: message.id, ref: message.audio.ref }
+      })
     const by = (id: string) => ({ actor: { type: "user" as const, id } })
     const unavailable = Effect.mapError(() => new WhatsAppUnavailable())
 
@@ -140,6 +146,14 @@ export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
           return sent ? messageView(sent) : yield* new WhatsAppUnavailable()
         })
       )
+      .handle("hear", ({ params }) =>
+        Effect.gen(function* () {
+          const { message, ...voice } = yield* myVoice(params.id, params.messageId)
+          if (message.text) return yield* new HttpApiError.NotFound()
+          if (!(yield* unavailable(whatsapp.hear(voice)))) return yield* new WhatsAppUnavailable()
+        })
+      )
+      .handle("listen", ({ params }) => Effect.flatMap(myVoice(params.id, params.messageId), ({ numberId, ref }) => unavailable(whatsapp.listen(numberId, ref))))
       .handle("seen", ({ params }) =>
         Effect.gen(function* () {
           const { conversation } = yield* myGiven(params.id)

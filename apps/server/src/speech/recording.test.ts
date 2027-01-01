@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { SAMPLE_RATE } from "./audio"
-import { localSpeechModels, samplesOf, transcribeAll } from "./dictation"
+import { localSpeechModels, samplesOf, transcribeAll } from "./recording"
 
 const voice = (seconds: number) => Float32Array.from({ length: seconds * SAMPLE_RATE }, (_, i) => Math.sin(i / 8) * 0.3)
 

@@ -209,6 +209,8 @@ all filled. The X is only for a dialog with nothing to decide. Two or three ways
 **Drag and drop** uses `drag.ts`: what is dragged leaves a small chip under the pointer, the place that takes it lights up. "Move to…" opens the folder tree for whoever does not drag.
 **Catalogs** (agents, connectors) share `components/catalog.tsx`: a search, kinds as chips, tiles with a logo or a face, one line and one action; pressing a tile opens its page.
 
+**A voice message** is a player (`screens/desk/voice.tsx`): a round play, the wave to move in, the length. What can be done with it is a quiet text under it, never a solid button, and its transcript is folded there.
+
 **Search**: `useScreenSearch` puts an icon in the bar (`Mod+F`) that opens `SearchBar` floating at the top
 right, without moving the content. The app's search (`Mod+K`) narrows by kind with chips. Artifacts on desktop and the Settings column use a `SearchField`.
 

@@ -1,17 +1,13 @@
 // Speaking instead of typing: the microphone beside Send. What is said becomes text in the box, to read before sending.
 // The first time, it offers the speech model to download; the audio is transcribed on Zorel's machine and kept nowhere.
-import { t } from "@zorel/i18n"
 import { Check, Close, Mic } from "@zorel/icons"
-import { Button, IconButton, Menu, Spinner, cx } from "@zorel/ui"
+import { Button, IconButton, Spinner, cx } from "@zorel/ui"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../../../engine"
 import { m } from "./messages"
+import { SpeechModelMenu, useSpeechModel } from "./speech-model"
 import { noVoice, startRecording, type Recording } from "./voice"
 
-type Speech = Awaited<ReturnType<typeof engine.meetings.dictation>>
-
-/** The best and the light one; the others are in Settings, Meetings. */
-const OFFERED = ["parakeet-v3", "whisper-base"] as const
 const MAX_MS = 5 * 60_000
 const TICK_MS = 100
 const SILENCE: readonly number[] = Array(16).fill(0)
@@ -27,15 +23,11 @@ export interface DictateProps {
 }
 
 export function Dictate({ className, onText, onNote, onActive }: DictateProps) {
-  const [speech, setSpeech] = useState<Speech>()
-  const [offering, setOffering] = useState(false)
   const [phase, setPhase] = useState<"idle" | "starting" | "listening" | "writing">("idle")
   const [levels, setLevels] = useState(SILENCE)
   const [started, setStarted] = useState(0)
   const recording = useRef<Recording>(undefined)
   const gone = useRef(false)
-  const asking = useRef(false)
-  const loading = speech?.models.find((model) => model.downloading)
 
   useEffect(() => {
     gone.current = false
@@ -84,55 +76,13 @@ export function Dictate({ className, onText, onNote, onActive }: DictateProps) {
       else onNote(m("voice.nothing"))
     } catch {
       if (gone.current) return
-      setSpeech(undefined) // the model may be gone: the next press asks again
+      model.forget()
       onNote(m("voice.failed"))
     }
     if (!gone.current) go("idle")
   }
 
-  // The first press asks the server: with a model it listens, without one it offers the download.
-  const press = async () => {
-    onNote(null)
-    if (speech?.ready) {
-      void engine.meetings.dictation().catch(() => undefined) // the server loads the model meanwhile
-      return listen()
-    }
-    if (asking.current) return // a second press before the answer would open a second microphone
-    asking.current = true
-    try {
-      const now = await engine.meetings.dictation()
-      if (gone.current) return
-      setSpeech(now)
-      if (now.ready) return listen()
-      if (now.canDownload || now.models.some((model) => model.downloading)) setOffering(true)
-      else onNote(m("voice.askAdmin"))
-    } catch {
-      if (!gone.current) onNote(t("common.loadFailed"))
-    } finally {
-      asking.current = false
-    }
-  }
-
-  const download = async (id: (typeof OFFERED)[number]) => {
-    try {
-      await engine.meetings.downloadSpeechModel(id)
-      setSpeech(await engine.meetings.dictation())
-    } catch {
-      onNote(m("voice.downloadFailed"))
-    }
-  }
-
-  useEffect(() => {
-    if (!loading) return
-    const timer = setInterval(() => void engine.meetings.dictation().then((now) => {
-      if (gone.current) return
-      setSpeech(now)
-      if (now.models.some((model) => model.downloading)) return
-      setOffering(false)
-      onNote(m(now.ready ? "voice.ready" : "voice.downloadFailed"))
-    }, () => undefined), 1000)
-    return () => clearInterval(timer)
-  }, [loading?.id])
+  const model = useSpeechModel({ onNote, onReady: (fresh) => (fresh ? onNote(m("voice.ready")) : void listen()) })
 
   const latest = useRef({ cancel, finish })
   latest.current = { cancel, finish }
@@ -173,22 +123,11 @@ export function Dictate({ className, onText, onNote, onActive }: DictateProps) {
       </div>
     )
   }
-  if (speech?.ready) return <IconButton icon={Mic} iconSize={20} label={m("voice.dictate")} className={cx(className, "ml-auto text-fg-muted")} onPress={() => void press()} />
-  const percent = `${Math.round((loading?.progress ?? 0) * 100)}%`
+  if (model.ready) return <IconButton icon={Mic} iconSize={20} label={m("voice.dictate")} className={cx(className, "ml-auto text-fg-muted")} onPress={() => void model.press()} />
   return (
-    <Menu isOpen={offering} onOpenChange={(open) => (open ? void press() : setOffering(false))} onAction={(id) => void download(id as (typeof OFFERED)[number])} lead="check"
-      trigger={loading
-        ? <Button variant="ghost" aria-label={m("voice.downloading", { percent })} className="ml-auto h-8 gap-1 px-2 text-small text-fg-muted tabular-nums touch:h-11"><Mic size={20} aria-hidden />{percent}</Button>
-        : <IconButton icon={Mic} iconSize={20} label={m("voice.dictate")} className={cx(className, "ml-auto text-fg-muted")} />}
-      items={[
-        { type: "section", label: m("voice.offer") },
-        ...(speech?.models ?? []).filter((model) => OFFERED.some((id) => id === model.id) || model.downloading).map((model) => ({
-          id: model.id,
-          label: m(`voice.${model.id as (typeof OFFERED)[number]}`),
-          hint: m(`voice.${model.id as (typeof OFFERED)[number]}.hint`),
-          trailing: model.downloading ? percent : `${model.sizeMb} MB`,
-          disabled: !!loading
-        }))
-      ]} />
+    <SpeechModelMenu model={model} offer={m("voice.offer")}
+      trigger={model.percent
+        ? <Button variant="ghost" aria-label={m("voice.downloading", { percent: model.percent })} className="ml-auto h-8 gap-1 px-2 text-small text-fg-muted tabular-nums touch:h-11"><Mic size={20} aria-hidden />{model.percent}</Button>
+        : <IconButton icon={Mic} iconSize={20} label={m("voice.dictate")} className={cx(className, "ml-auto text-fg-muted")} />} />
   )
 }

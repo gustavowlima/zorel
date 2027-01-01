@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -145,6 +146,14 @@ func (s *session) call(method string, params json.RawMessage) (any, error) {
 			return nil, badRequest
 		}
 		return nil, s.typing(to, p.On)
+	case "audio":
+		var p struct {
+			Ref []byte `json:"ref"`
+		}
+		if !read(params, &p) {
+			return nil, badRequest
+		}
+		return s.audio(p.Ref)
 	case "contacts":
 		return s.contacts()
 	}
@@ -179,6 +188,7 @@ func (s *session) connect(link bool) error {
 	client.SynchronousAck = true
 	// The address book arrives in pieces after linking, often later than the conversations it names.
 	client.EmitAppStateEventsOnFullSync = true
+	client.SetMediaHTTPClient(&http.Client{Transport: limiter{http.DefaultTransport.(*http.Transport).Clone()}})
 	client.AddEventHandler(func(evt any) { s.handle(client, evt) })
 
 	var codes <-chan whatsmeow.QRChannelItem
@@ -349,6 +359,7 @@ func (s *session) handle(client *whatsmeow.Client, evt any) {
 	switch evt := evt.(type) {
 	case *events.Message:
 		if m, ok := readMessage(evt, d); ok {
+			m.Audio = readAudio(evt, client.Store.AdvSecretKey)
 			s.out.event("message", m)
 		}
 	case *events.Receipt:

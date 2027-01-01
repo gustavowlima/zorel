@@ -34,6 +34,9 @@ export const whatsappApi = (client: Client) => ({
   give: (id: string, agentId: string | null, alone: boolean) => client.put(`${talk(id)}/agent`, { agentId, alone }, WhatsAppConversation),
   messages: (id: string) => client.get(`${talk(id)}/messages`, Schema.Array(WhatsAppMessage)),
   write: (id: string, text: string) => client.post(`${talk(id)}/messages`, { text }, WhatsAppMessage),
+  hear: (id: string, messageId: string) => client.post(`${talk(id)}/messages/${encodeURIComponent(messageId)}/hear`, {}, Schema.Unknown),
+  /** Where a voice message's sound is: bytes, not JSON, so the platform's download reads it. */
+  audioPath: (id: string, messageId: string) => `${talk(id)}/messages/${encodeURIComponent(messageId)}/audio`,
   seen: (id: string) => client.post(`${talk(id)}/seen`, {}, Schema.Unknown),
   takeOver: (id: string) => client.post(`${talk(id)}/pause`, {}, WhatsAppConversation),
   handBack: (id: string) => client.post(`${talk(id)}/resume`, {}, WhatsAppConversation)

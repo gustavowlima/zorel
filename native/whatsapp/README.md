@@ -27,6 +27,7 @@ binary itself) and the source it was built from.
 | `main.go` | Flags, and the silence of the libraries |
 | `wire.go` | The lines: requests, answers, events, error codes |
 | `messages.go` | What WhatsApp sends, as the protocol says it |
+| `audio.go` | Recordings: their sealed address, and fetching one |
 | `session.go` | The session file and the connection |
 | `files_*.go` | Private files, per system |
 

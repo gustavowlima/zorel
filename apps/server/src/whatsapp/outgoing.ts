@@ -64,7 +64,7 @@ export const makeOutgoing = (store: Repository, runs: (personId: string) => bool
       yield* store.startWhatsappSend(
         number.id,
         { day, messagesToday: count.messagesToday + 1, contactsToday: count.contactsToday + (c.lastAt === null ? 1 : 0) },
-        { conversationId, id, fromMe: true, agentId, personId: approvedBy, kind: "text", text, at, state: "sending", told: true }
+        { conversationId, id, fromMe: true, agentId, personId: approvedBy, kind: "text", text, audio: null, at, state: "sending", told: true }
       )
       const state = yield* deliver(link, c, id, text, at)
       return state
@@ -97,7 +97,7 @@ export const makeOutgoing = (store: Repository, runs: (personId: string) => bool
     Effect.gen(function* () {
       const link = linkOf(c.numberId)
       if (!link) return undefined
-      const row: WhatsAppMessageRow = { conversationId: c.id, id: newId(), fromMe: true, agentId: null, personId, kind: "text", text, at: Date.now(), state: "sending", told: false }
+      const row: WhatsAppMessageRow = { conversationId: c.id, id: newId(), fromMe: true, agentId: null, personId, kind: "text", text, audio: null, at: Date.now(), state: "sending", told: false }
       yield* store.addWhatsappMessage(row)
       return { ...row, state: yield* deliver(link, c, row.id, text, row.at) }
     }).pipe(Effect.uninterruptible)

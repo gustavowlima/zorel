@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import type { Page } from "playwright-core"
-import { fixtureFrames } from "./audio"
+import { fixtureFrames } from "#server/speech/audio"
 import { CallFailed, type Control } from "./bot"
 import { googleAccountStateOf, joinMeet, LABELS, meetingAddress, type openMeet } from "./meet"
 import type { SegmentRow } from "../repo/meetings"

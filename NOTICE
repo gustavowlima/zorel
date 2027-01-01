@@ -27,6 +27,9 @@ Parts of this project derive from:
 
 - resvg-js (https://github.com/yisibl/resvg-js), Mozilla Public License 2.0.
   Used: turning a board into a picture for an AI (apps/server/src/artifacts/board-picture.ts), from @resvg/resvg-wasm 2.6.2, unmodified.
+- opus-decoder (https://github.com/eshaz/wasm-audio-decoders), MIT License, Copyright Ethan Halsall; it contains libopus
+  (https://opus-codec.org), BSD 3-Clause License, Copyright Xiph.Org and others.
+  Used: opening a WhatsApp voice message (apps/server/src/speech/opus.ts), from opus-decoder 0.7.12, unmodified.
 - Inter (https://github.com/rsms/inter), SIL Open Font License 1.1, Copyright The Inter Project Authors.
   Used: the text in that picture, from @expo-google-fonts/inter 0.4.3.
 

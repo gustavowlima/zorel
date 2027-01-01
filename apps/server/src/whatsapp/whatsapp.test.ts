@@ -1,6 +1,7 @@
 // WhatsApp from the program's lines to the agent and back (spec 065), with a pretend program: a real process, no network.
 import { afterAll, beforeEach, expect, test } from "bun:test"
 import { Effect, Layer, Logger, PubSub, type Scope } from "effect"
+import { join } from "node:path"
 import type { Repository } from "#server/db"
 import { Store } from "#server/db"
 import { NO_ACTOR } from "#server/access/access"
@@ -10,6 +11,8 @@ import { runWith, scripted, type Turn, until } from "#server/fixtures/scripted-t
 import { Runtime, type RuntimeService } from "#server/runtime"
 import type { Secrets } from "#server/secrets"
 import { changes } from "#server/lib/changes"
+import type { SpeechFailed } from "#server/speech/model"
+import { Speech } from "#server/speech/recording"
 import { give, isAlone, takeBack } from "./given"
 import { WhatsAppChannel } from "./handover"
 import { WhatsApp } from "./numbers"
@@ -439,4 +442,67 @@ test("nothing it logs names a phone, a contact, a message or a code", () => {
     }),
     Logger.layer([logger])
   )
+})
+
+const VOICE = await Bun.file(join(import.meta.dir, "../fixtures/voice.ogg")).arrayBuffer().then((b) => Buffer.from(b).toString("base64"))
+const AUDIO = { ref: "sealed", seconds: 1, wave: [0, 50, 100] }
+/** A speech model that is there, or not, and hears what `words` says. */
+const speech = (words: () => Effect.Effect<string, SpeechFailed>, installed = () => true) =>
+  Layer.succeed(Speech, { ready: () => Effect.sync(() => (installed() ? ("whisper-base" as const) : undefined)), hear: (_root, _id, samples) => (samples.length > 15_000 ? words() : Effect.succeed("cut off")) })
+
+test("a voice message is turned into words on the way: the agent waits for them, and reads them as the contact's", () => {
+  const heard: string[] = []
+  const words = Promise.withResolvers<string>()
+  return world(({ last }) => { heard.push(last); return "ok" }, (w) =>
+    Effect.gen(function* () {
+      const { c } = yield* given(w)
+      w.fake.on.reply = (r) => (r.method === "audio" ? { result: { data: VOICE } } : undefined)
+      w.program().hears(MARIA, "", { kind: "voice", id: "V1", audio: AUDIO })
+      yield* until(() => Effect.sync(() => w.whatsapp.voiceOf(c.id, "V1") === "now"))
+      for (const id of ["V2", "V3", "V4", "V5", "V6"]) w.program().hears(MARIA, "", { kind: "voice", id, audio: AUDIO })
+      yield* until(() => Effect.sync(() => w.whatsapp.voiceOf(c.id, "V6") === "failed")) // five at once: it says so, to be asked for later
+      w.program().hears(MARIA, "did you hear it?")
+      yield* Effect.sleep("600 millis") // past the quiet time and the longest burst
+      expect(heard).toEqual([])
+      words.resolve("do you open\non Sunday?")
+      yield* until(() => Effect.sync(() => heard.length === 1))
+      expect(heard[0]).toContain("a voice message turned into text by this computer, which may get words wrong:\n> do you open\n> on Sunday?")
+      expect(heard[0]).toContain("> did you hear it?")
+      expect(w.whatsapp.voiceOf(c.id, "V1")).toBeNull()
+      expect(w.program().asked.filter((r) => r.method === "audio").map((r) => r.params)).toEqual(Array(5).fill({ ref: "sealed" }))
+    }), speech(() => Effect.promise(() => words.promise)))
+})
+
+test("a voice message that can't be heard stays a label, holds nothing up, and can be tried again", () => {
+  const heard: string[] = []
+  const logs: string[] = []
+  let installed = false
+  const logged = Logger.layer([Logger.make(({ message }) => void logs.push(String(message)))])
+  return world(({ last }) => { heard.push(last); return "ok" }, (w) =>
+    Effect.gen(function* () {
+      const { c } = yield* given(w)
+      const turn = (n: number) => Effect.andThen(until(() => Effect.sync(() => heard.length === n)), idle(w, c.chatId!))
+      w.program().hears(MARIA, "", { kind: "voice", id: "V1", audio: AUDIO }) // no model
+      yield* turn(1)
+      expect(heard[0]).toContain("a voice message you can't open")
+      expect(w.program().asked.some((r) => r.method === "audio")).toBe(false)
+      expect(yield* w.whatsapp.hear({ numberId: w.number, conversationId: c.id, id: "V1", ref: "sealed" })).toBe(false)
+
+      installed = true
+      w.fake.on.reply = (r) => (r.method === "audio" ? { code: "failed" } : undefined)
+      w.program().hears(MARIA, "", { kind: "audio", id: "V2", audio: AUDIO })
+      yield* turn(2)
+      expect(w.whatsapp.voiceOf(c.id, "V2")).toBe("failed")
+      expect(heard[1]).toContain("an audio file you can't open")
+      expect(logs.join()).toContain("couldn't be heard")
+      expect(logs.join()).not.toContain("5511")
+
+      w.fake.on.reply = (r) => (r.method === "audio" ? { result: { data: VOICE } } : undefined)
+      expect(yield* w.whatsapp.hear({ numberId: w.number, conversationId: c.id, id: "V1", ref: "sealed" })).toBe(true)
+      yield* until(() => Effect.map(w.store.whatsappMessage(c.id, "V1"), (x) => x?.text === "good morning"))
+      expect(heard).toHaveLength(2) // the agent reads it with what comes next
+      w.program().hears(MARIA, "so?")
+      yield* turn(3)
+      expect(heard[2]).toContain("> good morning")
+    }), Layer.merge(speech(() => Effect.succeed("good morning"), () => installed), logged))
 })

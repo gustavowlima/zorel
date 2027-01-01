@@ -9,6 +9,7 @@ import { agentName } from "../../shell/labels"
 import type { Agent } from "../../shell/types"
 import { m } from "./messages"
 import { nameOf, type Note } from "./rules"
+import { VoiceMessage } from "./voice"
 
 const STATE: Record<Exclude<WhatsAppMessage["state"], "received">, { icon: ZIcon; tone: string }> = {
   sending: { icon: Clock, tone: "text-fg-dim" },
@@ -54,14 +55,18 @@ function Signature({ message: x, agents }: { message: WhatsAppMessage; agents: r
   )
 }
 
-export function Bubble({ message: x, signed, agents }: { message: WhatsAppMessage; signed: boolean; agents: readonly Agent[] }) {
+interface BubbleProps { conversationId: string; message: WhatsAppMessage; signed: boolean; agents: readonly Agent[]; onHear: (id: string) => Promise<unknown> }
+
+export function Bubble({ conversationId, message: x, signed, agents, onHear }: BubbleProps) {
   const ours = x.from !== "contact"
   const Kind = x.kind === "text" ? undefined : (NOT_TEXT[x.kind] ?? FileIcon)
+  const sent = <span className="flex items-center gap-1 text-label leading-label text-fg-dim tabular-nums">{formatTime(x.at, x.at)}<Ticks state={x.state} /></span>
   const wrong = x.state === "failed" || x.state === "unconfirmed"
   return (
     <div className={cx("flex max-w-[78%] flex-col gap-1 phone:max-w-[88%]", ours ? "items-end self-end" : "items-start self-start")}>
       {signed && <Signature message={x} agents={agents} />}
       <div className={cx("max-w-full rounded-bubble px-3.5 py-2 text-body leading-body text-fg select-text", ours ? "rounded-tr-tag bg-raised" : "rounded-tl-tag border border-border bg-surface")}>
+        {x.audio ? <VoiceMessage conversationId={conversationId} message={x} audio={x.audio} end={sent} onHear={onHear} /> : <>
         {Kind && (
           <span className="flex items-center gap-2 text-fg-secondary">
             <Kind size={16} aria-hidden className="flex-none text-fg-muted" />
@@ -71,7 +76,8 @@ export function Bubble({ message: x, signed, agents }: { message: WhatsAppMessag
         )}
         {x.text && <span className="whitespace-pre-wrap wrap-anywhere">{x.text}</span>}
         {/* Beside the last word where there is room, under it where there isn't. */}
-        <span className="float-right mt-1 ml-3 flex items-center gap-1 text-label leading-label text-fg-dim tabular-nums">{formatTime(x.at, x.at)}<Ticks state={x.state} /></span>
+        <span className="float-right mt-1 ml-3">{sent}</span>
+        </>}
       </div>
       {wrong && <span className={cx("text-small leading-small", x.state === "failed" ? "text-danger" : "text-warning")}>{m(x.state as "failed" | "unconfirmed")}</span>}
     </div>

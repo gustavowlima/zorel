@@ -2,8 +2,11 @@ import { createHash } from "node:crypto"
 import { access, mkdir, mkdtemp, rename, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { MEETING_SPEECH_MODELS } from "@zorel/contracts"
-import { Effect } from "effect"
-import { CallFailed } from "./bot"
+import { Data, Effect } from "effect"
+import type { Repository } from "#server/db"
+
+/** The names are the ones a meeting shows when its call fails for it. */
+export class SpeechFailed extends Data.TaggedError("SpeechFailed")<{ readonly reason: "model_unavailable" | "media_unreachable" }> {}
 
 export type SpeechModelId = (typeof MEETING_SPEECH_MODELS)[number]
 // The ones that run on this server: the others have nothing to download.
@@ -74,6 +77,13 @@ export const SPEECH_MODELS: Record<LocalSpeechModelId, Spec> = {
 
 export const DEFAULT_SPEECH_MODEL: SpeechModelId = "parakeet-v3"
 export const isSpeechModel = (id: string | undefined): id is SpeechModelId => !!id && (MEETING_SPEECH_MODELS as ReadonlyArray<string>).includes(id)
+
+
+export const MEETING_SPEECH_MODEL = "meetings:speechModel" // a preference, chosen in Settings, Meetings; whatever hears here uses it
+export const chosenSpeechModel = (store: Pick<Repository, "preference">) =>
+  Effect.map(store.preference(MEETING_SPEECH_MODEL), (saved): SpeechModelId => (isSpeechModel(saved ?? undefined) ? (saved as SpeechModelId) : DEFAULT_SPEECH_MODEL))
+/** Where the models are kept, in the data folder: the name from when only meetings used them. */
+export const speechModelsRoot = (dataDir: string) => join(dataDir, "meeting-models")
 
 const directoryOf = (root: string, id: LocalSpeechModelId) => join(root, SPEECH_MODELS[id].directory)
 const complete = (directory: string, id: LocalSpeechModelId) =>
@@ -146,7 +156,7 @@ const install = (root: string, id: LocalSpeechModelId): Promise<string> => {
 }
 
 export const prepareMeetingModel = (root: string, id: LocalSpeechModelId) =>
-  Effect.tryPromise({ try: () => install(root, id), catch: () => new CallFailed({ reason: "model_unavailable" }) })
+  Effect.tryPromise({ try: () => install(root, id), catch: () => new SpeechFailed({ reason: "model_unavailable" }) })
 
 // Starts the download and returns at once; the settings page reads the progress.
 export const startSpeechModelDownload = (root: string, id: SpeechModelId) => {

@@ -18,7 +18,7 @@ Bun APIs. No test sends a message to a real model or opens a real call except th
 - [ ] T104 Isolation: throwaway Chromium profile per call, unprivileged user, reuse `browser-guard.ts` / `egress-proxy.ts`; updater and restart wait for live calls.
 
 ## Phase 2 — The bot account and the audio port
-- [x] T105 `meetings/audio.ts`: `AudioSource` port, energy-based `Chunker` (6 s minimum, 20 s maximum, cuts at pauses, speaker change, overlap on a hard cut), `fixtureSource`. The silence detector is plain RMS: S2's real VAD replaces `rms` later.
+- [x] T105 `speech/audio.ts`: `AudioSource` port, energy-based `Chunker` (6 s minimum, 20 s maximum, cuts at pauses, speaker change, overlap on a hard cut), `fixtureSource`. The silence detector is plain RMS: S2's real VAD replaces `rms` later.
 - [~] T106 Dedicated-account cookies can be imported into the server vault and loaded into a fresh browser context. Open: sign-in setup and verified cookie renewal. `BotAccount` service (M15): sealed cookies-only store, per-call throwaway profile copy in and renewed cookies back, never overwrite a good sign-in with a signed-out one, `--allow-browser-signin=false`, one live call per account.
 - [ ] T107 Sign-in view: visible window on a desktop; on a server a remote view behind the admin's session and a one-time key, no debugger attached, nothing typed is logged; status and "sign in again" in Ajustes › Reuniões (FR-010); the account's organization rules in words.
 

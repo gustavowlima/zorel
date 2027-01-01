@@ -1,0 +1,1 @@
+ALTER TABLE `whatsapp_messages` ADD `audio` text;

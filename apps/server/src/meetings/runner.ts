@@ -10,14 +10,14 @@ import { cleanName, type MeetingPlatform } from "@zorel/contracts"
 import { Clock, Context, Effect, Layer } from "effect"
 import { GoogleCalendar } from "#server/agenda/google"
 import { Store, type Repository } from "../db"
-import { makeChunker, type Chunk } from "./audio"
+import { makeChunker, type Chunk } from "#server/speech/audio"
+import { chosenSpeechModel, prepareMeetingModel, type SpeechFailed, speechModelsRoot } from "#server/speech/model"
+import { openRouterTranscriber, sharedTranscriber, type Transcribe } from "#server/speech/transcriber"
 import { type Body, CallFailed } from "./bot"
 import { beginNotes, writeNotes } from "./generate"
-import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL } from "./keys"
+import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL } from "./keys"
 import { meetingAddress, openMeet } from "./meet"
-import { DEFAULT_SPEECH_MODEL, isSpeechModel, prepareMeetingModel } from "./model"
 import { chatCommand, chatLines, isOwnerName, MAX_ASKED, spokenCommand } from "./commands"
-import { openRouterTranscriber, sharedTranscriber, type Transcribe } from "./transcriber"
 
 export interface Call {
   readonly meetingId: string
@@ -38,12 +38,12 @@ const audible = (samples: Float32Array) => energy(samples) > 0.0001
 /** What a person asked of Zorel in the call, aloud or in the Meet chat: it becomes an open action of the meeting. */
 export interface Asked { readonly meetingId: string; readonly source: "voice" | "chat"; readonly text: string; readonly speaker: string | null; readonly segments: ReadonlyArray<number> }
 
-export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFailed>, append: Write, open = openMeet, asked: (request: Asked) => Effect.Effect<void> = () => Effect.void, owner: readonly string[] = []): Body => (control) =>
+export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFailed | SpeechFailed>, append: Write, open = openMeet, asked: (request: Asked) => Effect.Effect<void> = () => Effect.void, owner: readonly string[] = []): Body => (control) =>
   Effect.gen(function* () {
     const url = meetingAddress(call.url)
     if (!url) return yield* new CallFailed({ reason: "unavailable" })
     // Prepare the local model before joining so setup failures never send the bot into a call.
-    const transcribe = yield* prepare
+    const transcribe = yield* Effect.catchTag(prepare, "SpeechFailed", ({ reason }) => new CallFailed({ reason }))
     const meet = yield* open(url)
     yield* meet.join(control)
 
@@ -187,21 +187,20 @@ export const liveBody = (call: Call, prepare: Effect.Effect<Transcribe, CallFail
     }
   })
 
-export { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
+export { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
 
 export class MeetingRunner extends Context.Service<MeetingRunner, { readonly body: (call: Call) => Body }>()("MeetingRunner") {
   static live = Layer.effect(MeetingRunner, Effect.gen(function* () {
     const store = yield* Store
     const secrets = yield* Secrets
     const dataDir = yield* DataDir
-    const root = join(dataDir, "meeting-models")
+    const root = speechModelsRoot(dataDir)
     // What writing the notes needs, kept to run it after the call (and the call's scope) is over.
     const services = yield* Effect.context<Store | Secrets | Engines | DataDir>()
     const background = yield* Effect.scope
     // The model chosen in settings, read when each call starts; it downloads first if it is not installed.
     const prepare = Effect.gen(function* () {
-      const saved = yield* store.preference(MEETING_SPEECH_MODEL)
-      const id = isSpeechModel(saved ?? undefined) ? saved as typeof DEFAULT_SPEECH_MODEL | "openrouter" : DEFAULT_SPEECH_MODEL
+      const id = yield* chosenSpeechModel(store)
       if (id === "openrouter") {
         const key = secrets.get("OPENROUTER_API_KEY")
         const model = yield* store.preference(MEETING_OPENROUTER_MODEL)

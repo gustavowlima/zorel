@@ -5,8 +5,7 @@ import { dirname, join } from "node:path"
 import { dlopen } from "bun:ffi"
 import { Effect } from "effect"
 import { SAMPLE_RATE } from "./audio"
-import { CallFailed } from "./bot"
-import { speechModelFiles, speechModelKind, type LocalSpeechModelId } from "./model"
+import { type LocalSpeechModelId, SpeechFailed, speechModelFiles, speechModelKind } from "./model"
 
 interface SpeechStream {
   acceptWaveform(audio: { sampleRate: number; samples: Float32Array }): void
@@ -20,7 +19,7 @@ interface Sherpa {
   OfflineRecognizer: { createAsync(config: object): Promise<Recognizer> }
 }
 
-export type Transcribe = (samples: Float32Array) => Effect.Effect<string, CallFailed>
+export type Transcribe = (samples: Float32Array) => Effect.Effect<string, SpeechFailed>
 
 const IDLE_MS = 10 * 60_000 // a model takes 0.5 to 3 GB of memory: one nobody used this long is let go, and the next use loads it again
 
@@ -87,7 +86,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
         throw error
       }
     },
-    catch: () => new CallFailed({ reason: "model_unavailable" })
+    catch: () => new SpeechFailed({ reason: "model_unavailable" })
   }).pipe(Effect.map((recognizer): Transcribe => (samples) => Effect.tryPromise({
     try: async () => {
       used()
@@ -101,7 +100,7 @@ export function localTranscriber(directory: string | undefined, id: LocalSpeechM
   }).pipe(
     // The segment only says it failed; this is the one place the cause is still known.
     Effect.tapError((error) => Effect.logWarning("transcription failed", { model: id, seconds: samples.length / SAMPLE_RATE, error: String(error) })),
-    Effect.mapError(() => new CallFailed({ reason: "media_unreachable" }))
+    Effect.mapError(() => new SpeechFailed({ reason: "media_unreachable" }))
   )))
 }
 
@@ -142,5 +141,5 @@ export const openRouterTranscriber = (key: string, model: string, fetcher: typeo
     const body = await response.json() as { choices?: { message?: { content?: string } }[] }
     return (body.choices?.[0]?.message?.content ?? "").trim()
   },
-  catch: () => new CallFailed({ reason: "media_unreachable" })
+  catch: () => new SpeechFailed({ reason: "media_unreachable" })
 })
