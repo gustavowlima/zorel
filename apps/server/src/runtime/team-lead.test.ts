@@ -400,7 +400,10 @@ for (const [how, closes] of [["a mention", true], ["a new task", false]] as cons
         goal = idOf(await t.call("zorel_task", { action: "create", title: "Five titles", done_when: ["Five of them"] }))
         await t.call("zorel_task", { action: "check", task: goal, item: 1, proof: "counted them" })
       }
-      if (turns > 2) return ((close ||= await t.call("zorel_task", { action: "close", task: goal })), "ready")
+      if (turns > 2) {
+        close ||= await t.call("zorel_task", { action: "close", task: goal })
+        return "ready"
+      }
       const task = turns === 1 ? "Write five titles" : "Two are missing: write them"
       if (closes) return `@ana ${task}`
       await t.call("zorel_start_task", { agent: "@ana", task })
