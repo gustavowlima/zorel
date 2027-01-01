@@ -16,13 +16,13 @@ import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
 import { useChatLog } from "../chat/use-chat-log"
 import { ApprovalCard } from "../inbox/approval-card"
-import { Bubble, ChannelMark, NoteCard } from "./bubble"
+import { Bubble, ChannelMark, NotesCard } from "./bubble"
 import { Details } from "./details"
 import { m } from "./messages"
-import { ReplyBox } from "./reply-box"
-import { channelOf, type Entry, nameOf, notesOf, sameDay, timeline } from "./rules"
+import { opensTo, ReplyBox, type To } from "./reply-box"
+import { channelOf, nameOf, type Note as AgentNote, notesOf, sameDay, timeline } from "./rules"
 
-const NO_NOTES: Entry[] = []
+const NO_NOTES: AgentNote[] = []
 
 /** The agent's side of the conversation: it exists only once the agent has a chat for it. */
 function useAgentSide(chatId: string) {
@@ -37,7 +37,7 @@ export function Conversation(props: ConversationProps) {
 }
 const WithAgent = ({ chatId, ...props }: ConversationProps & { chatId: string }) => <Talk {...props} {...useAgentSide(chatId)} />
 
-function Talk({ conversation: c, number, onChanged, notes, working }: ConversationProps & { notes: Entry[]; working: boolean }) {
+function Talk({ conversation: c, number, onChanged, notes, working }: ConversationProps & { notes: AgentNote[]; working: boolean }) {
   const { agents, approvals, reloadApprovals } = useShell()
   const navigate = useNavigate()
   const phone = usePhone()
@@ -46,6 +46,9 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
   const messages = useResource(() => engine.whatsapp.messages(c.id), ["whatsapp"], `whatsapp:${c.id}`)
   const [name, agent] = [nameOf(c), agentName(agents, c.agentId)]
   const paused = c.pausedUntil !== null && c.pausedUntil > Date.now() ? formatTime(c.pausedUntil) : undefined
+  // Only the person changes it: a pause that starts or ends by itself (an answer from the phone) must not turn the box under their words.
+  const [chosen, setChosen] = useState<To>(() => opensTo(c, paused !== undefined))
+  const to = c.chatId ? chosen : "contact"
   const asks = approvals.filter((a) => a.chatId === c.chatId)
   const offline = number.state !== "connected"
 
@@ -67,12 +70,15 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
   }
 
   const state = paused ? m("yours", { time: paused }) : m(c.alone ? "alone" : "asks", { agent })
-  const [turn, turnLabel] = [() => void change(paused ? engine.whatsapp.handBack(c.id) : engine.whatsapp.takeOver(c.id)), paused ? m("handBack", { agent }) : m("takeOver")]
+  // To the agent at once, to the contact only once the agent has stopped: what is typed in between is never sent outside.
+  const turn = (next: To) => {
+    if (next === "agent") setChosen(next)
+    void change(next === "agent" ? engine.whatsapp.handBack(c.id) : engine.whatsapp.takeOver(c.id).then(() => setChosen(next)))
+  }
   return (
     <div className="flex h-full min-h-0">
       <TopBar title={name} sub={`${channelOf(number)} · ${state}`} {...(phone && { back: { label: m("back"), onPress: () => navigate(paths.desk()) } })}>
         <span className="mr-auto flex min-w-0 items-center gap-1.5 pl-2 text-small text-fg-muted phone:hidden"><ChannelMark size={14} /><span className="truncate">{channelOf(number)} · {state}</span></span>
-        {!phone && <Button size="sm" onPress={turn}>{turnLabel}</Button>}
         <IconButton icon={PanelRight} size="sm" label={m("details")} aria-pressed={details} onPress={() => setDetails((on) => !on)} />
       </TopBar>
       <section className="flex min-w-0 flex-1 flex-col" aria-label={name}>
@@ -86,7 +92,7 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
                 return entries.map((e, i) => (
                   <Fragment key={e.key}>
                     {(i === 0 || !sameDay(entries[i - 1]!.at, e.at)) && <span className="self-center py-1 text-small text-fg-dim first-letter:uppercase inline-block">{formatDay(e.at)}</span>}
-                    {e.kind === "message" ? <Bubble message={e.message} signed={e.signed} agents={agents} /> : <NoteCard entry={e} agents={agents} agentId={c.agentId} />}
+                    {e.kind === "message" ? <Bubble message={e.message} signed={e.signed} agents={agents} /> : <NotesCard notes={e.notes} agents={agents} agentId={c.agentId} />}
                   </Fragment>
                 ))
               }}
@@ -94,10 +100,10 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
             {/* Where its message would go: our side. */}
             {asks.map((a, i) => <div key={a.id} className="w-full max-w-150 self-end"><ApprovalCard approval={a} agents={agents} onDecide={decide} focus={i === 0} who /></div>)}
             {working && asks.length === 0 && <p className="m-0 text-small text-fg-muted" role="status">{m("working", { agent })}</p>}
-            {paused && (
+            {paused && to === "agent" && (
               <div className="flex flex-wrap items-center justify-center gap-2 py-1 text-small text-fg-muted">
                 {m("paused", { agent, time: paused })}
-                <Button size="sm" variant="ghost" onPress={() => void change(engine.whatsapp.handBack(c.id))}>{m("handBackNow")}</Button>
+                <Button size="sm" variant="ghost" onPress={() => turn("agent")}>{m("handBackNow")}</Button>
               </div>
             )}
           </div>
@@ -105,10 +111,10 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
         <div className="mx-auto flex w-full max-w-(--chat-w) flex-none flex-col gap-2 px-6 pb-(--inset-card) phone:px-3">
           {offline && <Note tone="warning">{m("offline", { number: number.name })} <Button size="sm" onPress={() => navigate(paths.channels)}>{m("openNumbers")}</Button></Note>}
           {problem && <Note tone="danger">{problem}</Note>}
-          <ReplyBox key={c.id} conversation={c} name={name} agent={agent} offline={offline} asking={asks.length > 0} onGuide={guide} onSent={() => (messages.reload(), onChanged())} />
+          <ReplyBox key={c.id} conversation={c} to={to} onTurn={c.chatId ? turn : undefined} name={name} agent={agent} offline={offline} asking={asks.length > 0} onGuide={guide} onSent={() => (messages.reload(), onChanged())} />
         </div>
       </section>
-      <Presence show={details}><Details conversation={c} number={number} {...(phone && { turn: { label: turnLabel, onPress: turn } })} onChanged={onChanged} onClose={() => setDetails(false)} /></Presence>
+      <Presence show={details}><Details conversation={c} number={number} onChanged={onChanged} onClose={() => setDetails(false)} /></Presence>
     </div>
   )
 }

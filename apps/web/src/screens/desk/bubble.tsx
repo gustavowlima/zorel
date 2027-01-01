@@ -1,15 +1,14 @@
-// One message, as in WhatsApp: the contact's at the left, ours at the right under the name of who wrote it. And a note between the person
-// and the agent: an outlined card with a lock, so it never passes for something the contact can see.
+// One message, as in WhatsApp: the contact's at the left, ours at the right under the name of who wrote it. And the notes between the person
+// and the agent: an outlined card with a lock, so they never pass for something the contact can see.
 import type { WhatsAppConversation, WhatsAppMessage } from "@zorel/client"
 import { formatTime } from "@zorel/i18n"
 import { Check, Checks, Clock, FileIcon, FileImage, Lock, Mic, People, Smartphone, Warning, type ZIcon } from "@zorel/icons"
 import { AgentFace, PersonAvatar, cx } from "@zorel/ui"
-import type { ReactNode } from "react"
 import { publicUrl } from "../../components/logo-tile"
 import { agentName } from "../../shell/labels"
 import type { Agent } from "../../shell/types"
 import { m } from "./messages"
-import { type Entry, nameOf } from "./rules"
+import { nameOf, type Note } from "./rules"
 
 const STATE: Record<Exclude<WhatsAppMessage["state"], "received">, { icon: ZIcon; tone: string }> = {
   sending: { icon: Clock, tone: "text-fg-dim" },
@@ -37,7 +36,7 @@ export function Face({ agents, id, size }: { agents: readonly Agent[]; id: strin
 export const ContactFace = ({ conversation: c, size }: { conversation: WhatsAppConversation; size: number }) => (
   <span className="relative inline-flex flex-none">
     <PersonAvatar name={nameOf(c).replace(/^\+.*/, "#")} color={null} position={[...c.id].reduce((n, x) => n + x.charCodeAt(0), 0)} size={size} />
-    <span className="absolute -right-1 -bottom-1 inline-flex rounded-full bg-frame p-0.5"><ChannelMark size={14} /></span>
+    <span className="absolute -right-1.5 -bottom-1.5 inline-flex rounded-full bg-frame p-0.5"><ChannelMark size={14} /></span>
   </span>
 )
 
@@ -79,13 +78,18 @@ export function Bubble({ message: x, signed, agents }: { message: WhatsAppMessag
   )
 }
 
-export function NoteCard({ entry, agents, agentId }: { entry: Extract<Entry, { kind: "note" }>; agents: readonly Agent[]; agentId: string | null }) {
+/** Quieter than the conversation with the contact, which leads. */
+export function NotesCard({ notes, agents, agentId }: { notes: readonly Note[]; agents: readonly Agent[]; agentId: string | null }) {
   const name = agentName(agents, agentId)
-  const head: ReactNode = entry.by === "agent" ? <><Face agents={agents} id={agentId} size={16} />{name}</> : <><Lock size={14} aria-hidden />{m("privateTo", { agent: name })}</>
   return (
-    <div className="flex flex-col gap-1 rounded-card border border-dashed border-border-strong px-3.5 py-2.5">
-      <span className="flex items-center gap-1.5 text-small leading-small text-fg-muted">{head}<span className="ml-auto text-label text-fg-dim tabular-nums">{formatTime(entry.at, entry.at)}</span></span>
-      <span className="text-body leading-body whitespace-pre-wrap text-fg select-text wrap-anywhere">{entry.text}</span>
+    <div className="flex flex-col gap-1.5 rounded-card border border-dashed border-border-strong px-3.5 py-2.5">
+      <span className="flex items-center gap-1.5 text-small leading-small text-fg-muted"><Lock size={14} aria-hidden />{m("privateTo", { agent: name })}</span>
+      {notes.map((n) => (
+        <div key={n.key} className="flex items-baseline gap-3">
+          <p className="m-0 min-w-0 flex-1 text-body-sm leading-body whitespace-pre-wrap text-fg-secondary select-text wrap-anywhere"><span className="font-medium text-fg">{n.by === "agent" ? name : m("you")}</span>{"  "}{n.text}</p>
+          <span className="flex-none text-label text-fg-dim tabular-nums">{formatTime(n.at, n.at)}</span>
+        </div>
+      ))}
     </div>
   )
 }

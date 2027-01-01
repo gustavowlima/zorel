@@ -35,6 +35,12 @@ export function shownOf(all: readonly Talk[], asking: ReadonlySet<string>, filte
   return { rows, given: given.length, waiting: given.filter((x) => waits(x.conversation)).length, unread: given.filter((x) => x.conversation.unread > 0).length, waits }
 }
 
+/** The one to open on: the latest that waits for the person, else the latest. */
+export function firstOf(all: readonly Talk[], asking: ReadonlySet<string>): string | undefined {
+  const { rows, waits } = shownOf(all, asking, "all", "")
+  return (rows.find((x) => waits(x.conversation)) ?? rows[0])?.conversation.id
+}
+
 /** Who can be brought: conversations no agent has, then the phone's contacts that have none yet. */
 export interface Candidate { key: string; name: string; phone: string | null; conversationId?: string }
 export function candidates(all: readonly WhatsAppConversation[], contacts: readonly WhatsAppContact[], query: string): Candidate[] {
@@ -47,23 +53,31 @@ export function candidates(all: readonly WhatsAppConversation[], contacts: reado
 
 export type Entry =
   | { kind: "message"; key: string; at: number; message: WhatsAppMessage; /** Who wrote it shows: on our side, when it isn't who wrote the one before. */ signed: boolean }
-  | { kind: "note"; key: string; at: number; by: "person" | "agent"; text: string }
+  | { kind: "notes"; key: string; at: number; notes: Note[] }
+export interface Note { key: string; at: number; by: "person" | "agent"; text: string }
 
 /** What the agent's chat has of the person's: the notes they wrote to it, and what it answered to them. Its other words are its own work. */
-export function notesOf(messages: ReadonlyArray<{ id: string; role: string; text: string; at: number; authorPersonId?: string | null | undefined }>): Entry[] {
+export function notesOf(messages: ReadonlyArray<{ id: string; role: string; text: string; at: number; authorPersonId?: string | null | undefined }>): Note[] {
   let answering = false
-  return messages.flatMap((x): Entry[] => {
+  return messages.flatMap((x): Note[] => {
     if (x.role === "user") answering = writtenByPerson(x)
-    return answering && x.text.trim() ? [{ kind: "note", key: x.id, at: x.at, by: x.role === "user" ? "person" : "agent", text: x.text }] : []
+    return answering && x.text.trim() ? [{ key: x.id, at: x.at, by: x.role === "user" ? "person" : "agent", text: x.text }] : []
   })
 }
 
 const signature = (x: WhatsAppMessage) => `${x.from}:${x.agentId}:${x.approved}`
-export function timeline(messages: readonly WhatsAppMessage[], notes: readonly Entry[]): Entry[] {
+export function timeline(messages: readonly WhatsAppMessage[], notes: readonly Note[]): Entry[] {
   const said = messages.map((message, i): Entry => {
     const before = messages[i - 1]
     return { kind: "message", key: message.id, at: message.at, message, signed: message.from !== "contact" && (!before || signature(before) !== signature(message)) }
   })
-  return [...said, ...notes].sort((a, b) => a.at - b.at)
+  const all = [...said, ...notes.map((n): Entry => ({ kind: "notes", key: n.key, at: n.at, notes: [n] }))].sort((a, b) => a.at - b.at)
+  // A note and what the agent said to it, with no message between them, are one card.
+  return all.reduce<Entry[]>((rows, e) => {
+    const before = rows.at(-1)
+    if (e.kind === "notes" && before?.kind === "notes" && sameDay(before.at, e.at)) before.notes.push(...e.notes)
+    else rows.push(e)
+    return rows
+  }, [])
 }
 export const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()

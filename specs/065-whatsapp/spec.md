@@ -169,7 +169,10 @@ person's choice.
 - **Every connection in one list**, the latest first, with a filter. The channel's mark is on each contact's picture, and "WhatsApp · Shop"
   is over the open conversation: with several connections nobody should wonder where words go.
 - **Each message on our side is signed**: the agent, the agent with "you approved", you, or you on the phone.
-- **One box, two destinations**, the contact or the agent, each with its own draft. A note while the agent's message waits for an answer is
-  the "no" to it, with what to change: queued, it would be read only after the wrong message went.
-- Writing to the contact pauses the agent, as answering on the phone does. "Take over" does it without writing.
+- **The box writes to who the state says, never to a choice beside the text.** While the agent answers it is the person's private line to
+  the agent, dashed and with a lock, as the notes are. "Answer Marta" stops the agent and only then makes it the contact's; "Give back"
+  makes it the agent's at once. Nothing else turns it, not even an answer from the phone. A selector of two let a note reach the contact.
+- Each side has its own draft, and words that failed return to their own side. A note while the agent's message waits for an answer is the
+  "no" to it, with what to change: queued, it would be read only after the wrong message went.
+- It opens on the conversation that waits for the person, else on the latest. Notes in a row share one card.
 - Not yet: photos, files and voice, quoting, a team on one number, groups, a "read only" agent, notes about a contact, the phone app.

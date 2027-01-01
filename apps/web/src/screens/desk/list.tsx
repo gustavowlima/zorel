@@ -1,7 +1,7 @@
 // The conversations agents answer, in the column beside the rail (on a phone, a page): the number, a search, what waits, the rows.
 import type { WhatsAppNumber } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { ChevronDown, Lock, Plus, Search } from "@zorel/icons"
+import { ChevronDown, Plus, Search } from "@zorel/icons"
 import { Button, EmptyState, IconButton, Menu, Pill, SearchField, Segmented, cx } from "@zorel/ui"
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -42,7 +42,7 @@ export function DeskList({ numbers, number, onNumber, talks, open, onBring, head
         </div>
       )}
       <Menu
-        trigger={<Button variant="ghost" size="sm" className="self-start" aria-label={`${m("connection")}: ${shown}`}>{(number || !several) && <ChannelMark size={16} />}<span className="max-w-44 truncate">{shown}</span><ChevronDown size={14} aria-hidden /></Button>}
+        trigger={<Button variant="ghost" size="sm" className="self-start phone:-ml-2.5" aria-label={`${m("connection")}: ${shown}`}>{(number || !several) && <ChannelMark size={16} />}<span className="max-w-44 truncate">{shown}</span><ChevronDown size={14} aria-hidden /></Button>}
         items={[...(several ? [{ id: ALL, label: m("everyConnection"), checked: number === null }] : []), ...numbers.map((n) => ({ id: n.id, label: channelOf(n), hint: n.phone ? phoneText(n.phone) : undefined, checked: !several || n.id === number?.id })), { type: "separator" as const }, { id: "manage", label: m("manage") }]}
         onAction={(id) => (id === "manage" ? navigate(paths.channels) : onNumber(id === ALL ? null : id))}
       />
@@ -60,20 +60,11 @@ export function DeskList({ numbers, number, onNumber, talks, open, onBring, head
       )}
       <nav aria-label={t("nav.desk")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {given === 0 && <EmptyState scene="chat" compact className="my-auto" title={m("noneTitle")} hint={m("noneHint")} action={<Button size="sm" variant="primary" onPress={onBring}>{m("bring")}</Button>} />}
-        {given > 0 && rows.length === 0 && <p className="m-0 flex items-center gap-2 px-2.5 py-2 text-small text-fg-muted"><Search size={14} aria-hidden />{m("noMatch")}</p>}
+        {given > 0 && rows.length === 0 && <p className="m-0 flex items-center gap-2 px-2.5 py-2 text-small text-fg-muted"><Search size={14} aria-hidden />{m(query.trim() || filter === "all" ? "noMatch" : filter === "waiting" ? "noWaiting" : "noUnread")}</p>}
         {rows.map(({ conversation: c, number: n }) => (
           <Row key={c.id} conversation={c} by={several && number === null ? n.name : undefined} active={c.id === open} waits={waits(c)} face={<Face agents={agents} id={c.agentId} size={18} />} onPress={() => navigate(paths.desk(c.id))} />
         ))}
       </nav>
-      {given > 0 && (
-        <button type="button" onClick={onBring} className="flex cursor-default items-center gap-2.5 rounded-row border-0 bg-transparent px-2.5 py-2 text-left hover:bg-hover">
-          <Lock size={16} aria-hidden className="flex-none text-fg-dim" />
-          <span className="flex min-w-0 flex-col">
-            <span className="text-body-sm leading-small text-fg">{m("bring")}</span>
-            <span className="text-small leading-small text-fg-muted">{m("bringHint")}</span>
-          </span>
-        </button>
-      )}
     </div>
   )
 }
@@ -82,6 +73,14 @@ export function DeskList({ numbers, number, onNumber, talks, open, onBring, head
 function Row({ conversation: c, by, active, waits, face, onPress }: Pick<Talk, "conversation"> & { by: string | undefined; active: boolean; waits: boolean; face: React.ReactNode; onPress: () => void }) {
   const name = nameOf(c)
   const last = c.last
+  // With the connection's line there, they stand on it and the message keeps its whole line.
+  const marks = (
+    <>
+      {waits && <Pill tone="warning" className="flex-none">{m("waiting")}</Pill>}
+      {c.unread > 0 && !waits && <Pill className="flex-none tabular-nums">{c.unread}</Pill>}
+      {face}
+    </>
+  )
   return (
     <button
       type="button"
@@ -98,11 +97,9 @@ function Row({ conversation: c, by, active, waits, face, onPress }: Pick<Talk, "
         <span className="flex items-center gap-1.5 text-small leading-small text-fg-muted">
           {last && <Ticks state={last.state} />}
           <span className="min-w-0 flex-1 truncate">{last && (last.from === "contact" || last.from === "agent" ? lineOf(last) : `${m("you")}: ${lineOf(last)}`)}</span>
-          {waits && <Pill tone="warning" className="flex-none">{m("waiting")}</Pill>}
-          {c.unread > 0 && !waits && <Pill className="flex-none tabular-nums">{c.unread}</Pill>}
-          {face}
+          {!by && marks}
         </span>
-        {by && <span className="truncate text-label leading-label text-fg-dim">{by}</span>}
+        {by && <span className="flex items-center gap-1.5"><span className="min-w-0 flex-1 truncate text-label leading-label text-fg-dim">{by}</span>{marks}</span>}
       </span>
     </button>
   )

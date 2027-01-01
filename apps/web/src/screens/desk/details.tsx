@@ -1,7 +1,7 @@
 // Beside a conversation: who it is with, who answers and how, and the way out of Zorel.
 import type { WhatsAppConversation, WhatsAppNumber } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { ArrowUpRight, Close, Headset, Unlink } from "@zorel/icons"
+import { ArrowUpRight, Close, Unlink } from "@zorel/icons"
 import { ConfirmDialog, IconButton, Note, SelectField, SettingRow, SideGroup, SidePanel, Switch, sideRowStyles } from "@zorel/ui"
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -14,7 +14,7 @@ import { ContactFace } from "./bubble"
 import { m } from "./messages"
 import { channelOf, nameOf, phoneText } from "./rules"
 
-export function Details({ conversation: c, number, turn, onChanged, onClose }: { conversation: WhatsAppConversation; number: WhatsAppNumber; /** On a phone, where the bar has no room: who answers now. */ turn?: { label: string; onPress: () => void }; onChanged: () => void; onClose: () => void }) {
+export function Details({ conversation: c, number, onChanged, onClose }: { conversation: WhatsAppConversation; number: WhatsAppNumber; onChanged: () => void; onClose: () => void }) {
   const { agents } = useShell()
   const navigate = useNavigate()
   const [leaving, setLeaving] = useState(false)
@@ -42,7 +42,6 @@ export function Details({ conversation: c, number, turn, onChanged, onClose }: {
         {failed && <Note tone="danger">{m("couldnt")}</Note>}
       </SideGroup>
       <SideGroup title={t("common.more")}>
-        {turn && <button type="button" className={sideRowStyles.press} onClick={() => (turn.onPress(), onClose())}><Headset size={16} aria-hidden className="text-fg-muted" />{turn.label}</button>}
         {c.chatId && <button type="button" className={sideRowStyles.press} onClick={() => navigate(`${paths.chat(c.chatId!)}?work`)}><ArrowUpRight size={16} aria-hidden className="text-fg-muted" />{m("agentChat")}</button>}
         <button type="button" className={sideRowStyles.press} onClick={() => setLeaving(true)}><Unlink size={16} aria-hidden className="text-fg-muted" />{m("remove")}</button>
       </SideGroup>

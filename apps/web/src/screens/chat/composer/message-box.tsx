@@ -39,6 +39,8 @@ export interface MessageBoxProps {
   large?: boolean
   /** Only words go from here: no + menu, no files. */
   textOnly?: boolean
+  /** Words that stay inside, beside a conversation with someone else: a dashed outline, as the notes there. */
+  aside?: boolean
   /** What each menu offers here (the chat's people, skills, commands). */
   sources?: (trigger: Trigger) => MenuOption[]
   /** What the + menu adds (summarize, a new chat, what changed…). */
@@ -112,7 +114,7 @@ function chipStyle(mark: MenuOption["mark"]): React.CSSProperties {
   return { background: `color-mix(in srgb, ${hue} 18%, var(--color-bg-raised))`, color: hue }
 }
 
-export function MessageBox({ placeholder, large = false, textOnly = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, notice, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
+export function MessageBox({ placeholder, large = false, textOnly = false, aside = false, sources, more = [], blocked, queueing = false, onStop, onSubmit, above, onEscape, bar, tools, notice, initialText = "", initialFiles, onTextChange, onDraftChange, autoFocus = false, ref }: MessageBoxProps) {
   const [text, setText] = useState(initialText)
   const [files, setFiles] = useState<Pending[]>(() => (initialFiles ?? []).map((file) => ({ key: `f${++counter}`, file, url: preview(file) })))
   const [error, setError] = useState<string | null>(null)
@@ -374,7 +376,7 @@ export function MessageBox({ placeholder, large = false, textOnly = false, sourc
         onDrop={onDrop}
       >
         {/* Two layers: what you say, and under it where it goes and who does it. */}
-        <div className={cx("-m-px flex flex-col rounded-[inherit] border border-border bg-raised p-3", !large && "phone:p-1.5")}>
+        <div className={cx("-m-px flex flex-col rounded-[inherit] border p-3", aside ? "border-dashed border-border-strong bg-surface" : "border-border bg-raised", !large && "phone:p-1.5")}>
         {above}
         {bar ? <div className="flex flex-wrap items-center gap-2 pb-2">{bar}</div> : null}
         {files.length > 0 && (
