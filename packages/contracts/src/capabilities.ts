@@ -64,6 +64,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/whatsapp/numbers/:id/conversations", "decide"],
   ["PUT", "/api/whatsapp/conversations/:id/agent", "decide"],
   ["POST", "/api/whatsapp/conversations/:id/messages", "decide"],
+  ["POST", "/api/whatsapp/conversations/:id/messages/:messageId/hear", "decide"],
   ["POST", "/api/whatsapp/conversations/:id/pause", "decide"],
   ["POST", "/api/whatsapp/conversations/:id/resume", "decide"],
   ["POST", "/api/whatsapp/conversations/:id/seen", "work"], // only this person's own unread mark

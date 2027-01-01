@@ -19,6 +19,8 @@ In order; each line leaves the repo working.
 ## After this stage
 
 - [ ] The owner links a test number (steps in `native/whatsapp/README.md`)
-- [ ] Photos, files and voice; quoting
+- [x] Voice messages turned into text (`whatsapp/voice.ts`, `speech/`)
+- [x] Playing a voice message, its words folded under it (`desk/voice.tsx`)
+- [ ] Photos and files; quoting
 - [ ] A team on one number; reactions, deletions, groups
 - [ ] Ship the program with the desktop app, the server release and the container (`native/whatsapp/README.md`, "Releases")

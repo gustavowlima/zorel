@@ -17,6 +17,7 @@ phone is the `chat` and the hidden id comes as `alt`: a conversation first seen 
 | `logout` | | `told: boolean` | Unlinks and erases the session. `told` is false when WhatsApp could not be told: the device then stays in the phone's list until removed there |
 | `send` | `chat, id, text` | `at` | Sends a text. The caller makes the `id` (`3EB0` and 18 upper-case hex digits), so it can store the message first; the same id again is the same message |
 | `typing` | `chat, on` | `{}` | Shows or hides "typing…" |
+| `audio` | `ref` | `data` | A recording in base64, as WhatsApp keeps it (a voice message is Opus in Ogg), up to 5 MB. `bad_request`: not a `ref` of this session; `failed`: WhatsApp no longer has it |
 | `contacts` | | `[{chat, alt?, name}]` | The phone's address book |
 
 | Code | Meaning |
@@ -40,13 +41,16 @@ A code is all there is: the libraries' own error texts can carry a phone number.
 | `qr` | `code, expires` | While linking. `code` is what the QR code must contain; a new one comes before `expires` |
 | `connected` | `phone` | Linked and online, also after each reconnection |
 | `disconnected` | `reason, retrying` | See below |
-| `message` | `id, chat, alt?, fromMe, at, kind, text, name?` | A new message, or one that waited while offline. `fromMe`: the person wrote it on another device (what `send` sent does not come back) |
+| `message` | `id, chat, alt?, fromMe, at, kind, text, name?, audio?` | A new message, or one that waited while offline. `fromMe`: the person wrote it on another device (what `send` sent does not come back) |
 | `receipt` | `ids, state, at` | `state` is `delivered` or `read`, for messages of ours |
 | `contact` | `chat, alt?, name?, lastAt?` | A name from the address book, or a conversation the phone already had and when it last moved. After linking, many |
 
 `kind` is `text`, `image`, `video`, `voice`, `audio`, `document`, `sticker`, `location`, `contact` or `poll`. `text` is what can be read in it
 (a caption, a file's name, a poll's question) and may be empty. `name` is the one saved in the address book, or else the one the
 contact chose.
+
+`audio` comes with a `voice` or `audio` that isn't view-once: `{ref, seconds, wave}`. `ref` is what the `audio` request takes: where the recording is
+and its keys, sealed with a key of the session, so only this program can read it and unlinking ends it. `wave` is up to 64 heights, 0 to 100.
 
 | Reason | Retrying | What happened |
 | --- | --- | --- |

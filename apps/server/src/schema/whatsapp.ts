@@ -3,6 +3,9 @@
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { agents, chats } from "../schema"
 
+/** `ref`: where the sound is, sealed by the program that holds the session. `wave`: up to 64 heights, 0 to 100. */
+export interface Recording { readonly ref: string; readonly seconds: number; readonly wave: ReadonlyArray<number> }
+
 export const whatsappNumbers = sqliteTable(
   "whatsapp_numbers",
   {
@@ -50,6 +53,7 @@ export const whatsappMessages = sqliteTable(
     personId: text("person_id"), // who wrote it in Zorel or, with an agent, who let it go; fromMe with neither: the person, on their phone
     kind: text({ enum: ["text", "image", "video", "voice", "audio", "document", "sticker", "location", "contact", "poll"] }).notNull(),
     text: text().notNull(),
+    audio: text({ mode: "json" }).$type<Recording>(), // of a voice message: its sound stays at WhatsApp
     at: integer().notNull(),
     state: text({ enum: ["received", "sending", "sent", "delivered", "read", "failed", "unconfirmed"] }).notNull(),
     told: integer({ mode: "boolean" }).notNull() // the agent has it in its chat

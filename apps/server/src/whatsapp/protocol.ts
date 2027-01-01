@@ -7,6 +7,9 @@ const Kind = Schema.Literals(["text", "image", "video", "voice", "audio", "docum
 const Text = Schema.String
 const who = { chat: Text, alt: Schema.optionalKey(Text), name: Schema.optionalKey(Text) }
 
+/** A voice message's sound. The program makes `ref` and is the only one that can read it. */
+const Recording = Schema.Struct({ ref: Text, seconds: Schema.Number, wave: Schema.Array(Schema.Number) })
+
 export const LinkEvent = Schema.Union([
   Schema.Struct({ method: Schema.Literal("ready"), params: Schema.Struct({ protocol: Schema.Number }) }),
   Schema.Struct({ method: Schema.Literal("qr"), params: Schema.Struct({ code: Text, expires: Schema.Number }) }),
@@ -15,7 +18,7 @@ export const LinkEvent = Schema.Union([
     method: Schema.Literal("disconnected"),
     params: Schema.Struct({ reason: Schema.Literals(["network", "logged_out", "replaced", "temp_banned", "client_outdated", "connect_failed", "qr_timeout", "pair_failed", "passkey_needed"]), retrying: Schema.Boolean })
   }),
-  Schema.Struct({ method: Schema.Literal("message"), params: Schema.Struct({ ...who, id: Text, fromMe: Schema.Boolean, at: Schema.Number, kind: Kind, text: Text }) }),
+  Schema.Struct({ method: Schema.Literal("message"), params: Schema.Struct({ ...who, id: Text, fromMe: Schema.Boolean, at: Schema.Number, kind: Kind, text: Text, audio: Schema.optionalKey(Recording) }) }),
   Schema.Struct({ method: Schema.Literal("receipt"), params: Schema.Struct({ ids: Schema.Array(Text), state: Schema.Literals(["delivered", "read"]), at: Schema.Number }) }),
   Schema.Struct({ method: Schema.Literal("contact"), params: Schema.Struct({ ...who, lastAt: Schema.optionalKey(Schema.Number) }) })
 ])

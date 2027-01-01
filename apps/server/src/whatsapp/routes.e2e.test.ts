@@ -52,7 +52,7 @@ async function person(role: "owner" | "admin" | "member", name: string) {
   return async (method: string, path: string, body?: unknown) => {
     const r = await fetch(`${base}/api/whatsapp${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(body !== undefined && { "content-type": "application/json" }) }, ...(body !== undefined && { body: JSON.stringify(body) }) })
     const text = await r.text()
-    return { status: r.status, text, json: (text ? JSON.parse(text) : undefined) as never }
+    return { status: r.status, text, json: (text && r.headers.get("content-type")?.includes("json") ? JSON.parse(text) : undefined) as never }
   }
 }
 type Caller = Awaited<ReturnType<typeof person>>
@@ -132,9 +132,23 @@ test("an admin links a number, gives a conversation and unlinks it; nobody else 
   expect((await ana("POST", `${talk}/messages`, { text: "It is" })).json).toMatchObject({ from: "zorel", state: "sent", text: "It is", approved: false } as never)
   expect(((await ana("GET", `${talk}/messages`)).json as WhatsAppMessage[]).map((m) => m.from)).toEqual(["contact", "zorel"])
   expect((await zeNow()).pausedUntil).toBeGreaterThan(Date.now())
+  // A voice message: nothing to hear it with here, and a text or an unknown one isn't for hearing.
+  program.say("message", { chat: "5522@s.whatsapp.net", id: "V 1/2", fromMe: false, at: Date.now(), kind: "voice", text: "", audio: { ref: "sealed", seconds: 1, wave: [3, 90] } })
+  await until(async () => (await zeNow()).last?.kind === "voice")
+  const hear = (id: string) => `${talk}/messages/${encodeURIComponent(id)}/hear`
+  expect((await zeNow()).last).toMatchObject({ hearing: null, audio: { seconds: 1, wave: [3, 90] } })
+  expect((await ana("GET", `${talk}/messages`)).text).not.toContain("sealed")
+  const sound = `${talk}/messages/${encodeURIComponent("V 1/2")}/audio`
+  const voice = Buffer.from(await Bun.file(join(import.meta.dir, "../fixtures/voice.ogg")).arrayBuffer())
+  fake.on.reply = ({ method, params }) => (method === "audio" && params.ref === "sealed" ? { result: { data: voice.toString("base64") } } : undefined)
+  const played = await ana("GET", sound)
+  expect([played.status, played.text.slice(0, 4), played.text.slice(8, 12)]).toEqual([200, "RIFF", "WAVE"])
+  fake.on.reply = ({ method }) => (method === "audio" ? { code: "failed" } : undefined)
+  expect((await ana("GET", sound)).status).toBe(503)
+  expect(await Promise.all(["V 1/2", "M1", "none"].map(async (id) => (await ana("POST", hear(id))).status))).toEqual([503, 404, 404])
   expect((await ana("POST", `${talk}/resume`)).json).toMatchObject({ pausedUntil: null } as never)
   expect(((await ana("POST", `${talk}/pause`)).json as WhatsAppConversation).pausedUntil).toBeGreaterThan(Date.now())
-  for (const [method, path, body] of [["GET", `${talk}/messages`], ["POST", `${talk}/messages`, { text: "hi" }], ["POST", `${talk}/seen`], ["POST", `${talk}/pause`]] as const)
+  for (const [method, path, body] of [["GET", `${talk}/messages`], ["POST", `${talk}/messages`, { text: "hi" }], ["POST", `${talk}/seen`], ["POST", `${talk}/pause`], ["POST", hear("V 1/2")], ["GET", sound]] as const)
     expect([path, (await bia(method, path, body)).status, (await caio(method, path, body)).status]).toEqual([path, 404, 403])
 
   // Another admin's: not there.

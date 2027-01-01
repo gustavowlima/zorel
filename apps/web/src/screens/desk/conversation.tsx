@@ -92,7 +92,7 @@ function Talk({ conversation: c, number, onChanged, notes, working }: Conversati
                 return entries.map((e, i) => (
                   <Fragment key={e.key}>
                     {(i === 0 || !sameDay(entries[i - 1]!.at, e.at)) && <span className="self-center py-1 text-small text-fg-dim first-letter:uppercase inline-block">{formatDay(e.at)}</span>}
-                    {e.kind === "message" ? <Bubble message={e.message} signed={e.signed} agents={agents} /> : <NotesCard notes={e.notes} agents={agents} agentId={c.agentId} />}
+                    {e.kind === "message" ? <Bubble conversationId={c.id} message={e.message} signed={e.signed} agents={agents} onHear={(id) => engine.whatsapp.hear(c.id, id).then(messages.reload)} /> : <NotesCard notes={e.notes} agents={agents} agentId={c.agentId} />}
                   </Fragment>
                 ))
               }}

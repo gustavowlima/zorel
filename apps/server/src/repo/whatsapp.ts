@@ -90,6 +90,7 @@ export const whatsappRepo = ({ db, first }: Core) => {
     /** A message about to leave, and today's count with it: a try counts, whatever becomes of it. */
     startWhatsappSend: (numberId: string, count: Pick<WhatsAppNumberRow, "day" | "messagesToday" | "contactsToday">, row: WhatsAppMessageRow) =>
       Effect.orDie(db.transaction((tx) => Effect.andThen(tx.update(numbers).set(count).where(eq(numbers.id, numberId)), tx.insert(messages).values(row)))).pipe(Effect.asVoid),
+    whatsappMessage: (conversationId: string, id: string) => Effect.orDie(db.select().from(messages).where(and(eq(messages.conversationId, conversationId), eq(messages.id, id))).pipe(Effect.map(first))),
     /** The latest, oldest first. */
     whatsappMessages: (conversationId: string, limit: number) =>
       Effect.orDie(db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(desc(messages.at), desc(sql`rowid`)).limit(limit).pipe(Effect.map((r) => r.reverse()))),
@@ -100,6 +101,9 @@ export const whatsappRepo = ({ db, first }: Core) => {
     /** The agent has these, and won't be told of what came before them. */
     toldWhatsapp: (conversationId: string, told: ReadonlyArray<WhatsAppMessageRow>) =>
       Effect.orDie(db.update(messages).set({ told: true }).where(and(eq(messages.conversationId, conversationId), or(inArray(messages.id, told.map((m) => m.id)), lt(messages.at, told[0]?.at ?? 0)))).pipe(Effect.asVoid)),
+    /** The words of a voice message. Told anew: the agent may have had only its label. */
+    heardWhatsapp: (conversationId: string, id: string, text: string) =>
+      Effect.orDie(db.update(messages).set({ text, told: false }).where(and(eq(messages.conversationId, conversationId), eq(messages.id, id))).pipe(Effect.asVoid)),
     settleWhatsapp: (numberId: string, ids: ReadonlyArray<string>, state: keyof typeof BEFORE) =>
       Effect.orDie(
         db.update(messages).set({ state }).where(and(

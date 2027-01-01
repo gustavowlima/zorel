@@ -16,7 +16,10 @@ export const m = defineMessages({
     removeTitle: "Take {name} out of Zorel?", removeBody: "The agent stops answering, and the messages kept here are erased. On the phone nothing changes.", removeAction: "Take out",
     person: "Person", personSearch: "Name or number", personNone: "Nobody with that name in this phone's contacts.", give: "Give to the agent", contactsFailed: "The phone's contacts couldn't be read. Only who already wrote is listed.",
     couldnt: "It didn't work. Try again.", back: "Conversations", more: "And {count} more: search by name.",
-    image: "Photo", video: "Video", voice: "Voice message", audio: "Audio", document: "File", sticker: "Sticker", location: "Location", contact: "Contact", poll: "Poll", onThePhone: "open it on the phone"
+    image: "Photo", video: "Video", voice: "Voice message", audio: "Audio", document: "File", sticker: "Sticker", location: "Location", contact: "Contact", poll: "Poll", onThePhone: "open it on the phone",
+    play: "Play", pause: "Pause", position: "Position", speed: "Speed {times}", loadingVoice: "Loading the sound", notPlayed: "Couldn't play it. Open it on the phone.",
+    hear: "Transcribe", hearing: "Transcribing…", words: "Transcript", notHeard: "Couldn't transcribe it.", hearAgain: "Try again",
+    hearOffer: "Download a voice model to transcribe voice messages. The audio stays on Zorel's machine."
   },
   "pt-BR": {
     all: "Todas", waiting: "Esperando", unread: "Novas", filter: "Mostrar", search: "Buscar conversas", connection: "Conexão", everyConnection: "Todas as conexões", manage: "Abrir Conectores",
@@ -33,6 +36,9 @@ export const m = defineMessages({
     removeTitle: "Tirar {name} do Zorel?", removeBody: "O agente para de responder e as mensagens guardadas aqui são apagadas. No celular nada muda.", removeAction: "Tirar",
     person: "Pessoa", personSearch: "Nome ou número", personNone: "Ninguém com esse nome nos contatos deste celular.", give: "Entregar ao agente", contactsFailed: "Não deu para ler os contatos do celular. Aparece só quem já escreveu.",
     couldnt: "Não deu certo. Tente de novo.", back: "Conversas", more: "E mais {count}: busque pelo nome.",
-    image: "Foto", video: "Vídeo", voice: "Mensagem de voz", audio: "Áudio", document: "Arquivo", sticker: "Figurinha", location: "Localização", contact: "Contato", poll: "Enquete", onThePhone: "abra no celular"
+    image: "Foto", video: "Vídeo", voice: "Mensagem de voz", audio: "Áudio", document: "Arquivo", sticker: "Figurinha", location: "Localização", contact: "Contato", poll: "Enquete", onThePhone: "abra no celular",
+    play: "Tocar", pause: "Pausar", position: "Posição", speed: "Velocidade {times}", loadingVoice: "Carregando o áudio", notPlayed: "Não deu para tocar. Abra no celular.",
+    hear: "Transcrever", hearing: "Transcrevendo…", words: "Transcrição", notHeard: "Não deu para transcrever.", hearAgain: "Tentar de novo",
+    hearOffer: "Baixe um modelo de voz para transcrever os áudios. O áudio fica na máquina do Zorel."
   }
 })

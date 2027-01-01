@@ -69,6 +69,8 @@ func TestBeforeLinking(t *testing.T) {
 		{"send", `{"chat":"5511:3@s.whatsapp.net","id":"A","text":"oi"}`, badRequest},
 		{"typing", `{"chat":"5511@s.whatsapp.net","on":true}`, notConnected},
 		{"typing", `{"chat":"nobody"}`, badRequest},
+		{"audio", `{}`, badRequest},
+		{"audio", `{"ref":"bm90IG9uZSBvZiBvdXJzLCB0aGF0J3Mgc3VyZQ=="}`, badRequest},
 		{"dance", `{}`, badRequest},
 	} {
 		if _, err := s.call(c.method, json.RawMessage(c.params)); err != c.want {

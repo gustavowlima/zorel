@@ -39,9 +39,11 @@ export const WhatsAppMessage = Schema.Struct({
   agentId: Schema.NullOr(Id),
   approved: Schema.Boolean, // the agent's, after the person said yes
   kind: Schema.Literals(["text", "image", "video", "voice", "audio", "document", "sticker", "location", "contact", "poll"]),
-  text: Schema.String, // of what isn't text, its caption
+  text: Schema.String, // of what isn't text, its caption; of a voice message, its words as a speech model on this server heard them
   at: Millis,
-  state: Schema.Literals(["received", "sending", "sent", "delivered", "read", "failed", "unconfirmed"])
+  state: Schema.Literals(["received", "sending", "sent", "delivered", "read", "failed", "unconfirmed"]),
+  audio: Schema.NullOr(Schema.Struct({ seconds: Schema.Number, wave: Schema.Array(Schema.Number) })), // a voice message that can be played; wave: up to 64 heights, 0 to 100
+  hearing: Schema.NullOr(Schema.Literals(["now", "failed"])) // a voice message being turned into words, or that couldn't be
 }).annotate({ identifier: "WhatsAppMessage" })
 export type WhatsAppMessage = typeof WhatsAppMessage.Type
 
@@ -88,6 +90,10 @@ export const WhatsAppGroup = HttpApiGroup.make("whatsapp")
   .add(HttpApiEndpoint.get("messages", "/api/whatsapp/conversations/:id/messages", { params, success: Schema.Array(WhatsAppMessage), error: HttpApiError.NotFound }))
   // The person answers the contact themselves; the agent steps aside, as when they answer from their phone.
   .add(HttpApiEndpoint.post("write", "/api/whatsapp/conversations/:id/messages", { params, payload: Schema.Struct({ text: Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(4096)) }), success: WhatsAppMessage, error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
+  // Turns a voice message that has no words yet into text. The words come with the messages.
+  .add(HttpApiEndpoint.post("hear", "/api/whatsapp/conversations/:id/messages/:messageId/hear", { params: { ...params, messageId: Schema.String }, success: HttpApiSchema.NoContent, error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
+  // The sound of a voice message, fetched from WhatsApp now.
+  .add(HttpApiEndpoint.get("listen", "/api/whatsapp/conversations/:id/messages/:messageId/audio", { params: { ...params, messageId: Schema.String }, success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/wav" })), error: [HttpApiError.NotFound, WhatsAppUnavailable] }))
   .add(HttpApiEndpoint.post("seen", "/api/whatsapp/conversations/:id/seen", { params, success: HttpApiSchema.NoContent, error: HttpApiError.NotFound }))
   // The person takes over without writing yet.
   .add(HttpApiEndpoint.post("pause", "/api/whatsapp/conversations/:id/pause", { params, success: WhatsAppConversation, error: HttpApiError.NotFound }))
