@@ -1,16 +1,23 @@
-// A voice message → its words, heard by the same model as a dictation, on this computer. The recording itself is kept nowhere.
-// What can't be heard (no model, too long, a song) stays a label, as photos do.
+// A voice message → its sound, to play, and its words, heard by the same model as a dictation, on this computer. The sound is
+// fetched from WhatsApp when needed and kept nowhere here. What can't be heard (no model, too long, a song) stays a label.
 import { Effect } from "effect"
 import type { Repository } from "#server/db"
 import { samplesOfOpus } from "#server/speech/opus"
 import { Speech } from "#server/speech/recording"
+import { wavOf } from "#server/speech/transcriber"
 import type { Link } from "./program"
 import { PACE, TEXT_MAX } from "./rules"
 
-const LONGEST_MS = 10 * 60_000
+const LONGEST_MS = 10 * 60_000 // shortcut: a longer one is neither heard nor played here; send the file in parts if people miss it
 const WAITING = 5 // recordings of one conversation at once: a contact who sends a hundred must not keep the computer busy
 
-export interface Recording { readonly numberId: string; readonly conversationId: string; readonly chat: string; readonly id: string }
+export interface Voice { readonly numberId: string; readonly conversationId: string; readonly id: string; readonly ref: string }
+
+const opened = (file: Buffer) => Effect.tryPromise(() => samplesOfOpus(file, LONGEST_MS))
+
+/** The sound as any browser plays it: Safari doesn't know Ogg, so that becomes WAV; an audio file goes as it came. */
+export const soundOf = (link: Link, ref: string): Effect.Effect<Uint8Array, unknown> =>
+  Effect.flatMap(link.audio(ref), (file) => (file.toString("latin1", 0, 4) === "OggS" ? Effect.map(opened(file), wavOf) : Effect.succeed(file)))
 
 export const makeVoice = (store: Repository, root: string, moved: (numberId: string) => Effect.Effect<void>) =>
   Effect.gen(function* () {
@@ -21,7 +28,7 @@ export const makeVoice = (store: Repository, root: string, moved: (numberId: str
 
     return {
       /** Starts hearing it, when there is a model for that; false: there is none. */
-      hear: (link: Link, { numberId, conversationId, chat, id }: Recording) =>
+      hear: (link: Link, { numberId, conversationId, id, ref }: Voice) =>
         Effect.gen(function* () {
           const model = yield* speech.ready(store, root)
           if (!model) return false
@@ -29,8 +36,7 @@ export const makeVoice = (store: Repository, root: string, moved: (numberId: str
           if (mine.get(id) === "now" || waiting(conversationId) >= WAITING) return true
           states.set(conversationId, mine.set(id, "now"))
           yield* Effect.gen(function* () {
-            const file = yield* link.audio(chat, id)
-            const samples = yield* Effect.tryPromise(() => samplesOfOpus(file, LONGEST_MS))
+            const samples = yield* opened(yield* link.audio(ref))
             const text = (yield* speech.hear(root, model, samples)).slice(0, TEXT_MAX)
             if (text) yield* store.heardWhatsapp(conversationId, id, text)
             return text !== ""

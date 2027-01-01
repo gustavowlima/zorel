@@ -39,8 +39,6 @@ type session struct {
 	mu     sync.Mutex // connecting, signing out and dropping a connection never overlap
 	device *store.Device
 	client *whatsmeow.Client // nil: nobody asked to connect, or it ended for good
-
-	recordings recordings
 }
 
 func openSession(path string, out *writer) (*session, error) {
@@ -150,13 +148,12 @@ func (s *session) call(method string, params json.RawMessage) (any, error) {
 		return nil, s.typing(to, p.On)
 	case "audio":
 		var p struct {
-			Chat string `json:"chat"`
-			ID   string `json:"id"`
+			Ref []byte `json:"ref"`
 		}
-		if !read(params, &p) || p.Chat == "" || p.ID == "" {
+		if !read(params, &p) {
 			return nil, badRequest
 		}
-		return s.audio(p.Chat, p.ID)
+		return s.audio(p.Ref)
 	case "contacts":
 		return s.contacts()
 	}
@@ -362,7 +359,7 @@ func (s *session) handle(client *whatsmeow.Client, evt any) {
 	switch evt := evt.(type) {
 	case *events.Message:
 		if m, ok := readMessage(evt, d); ok {
-			s.recordings.keep(m, evt)
+			m.Audio = readAudio(evt, client.Store.AdvSecretKey)
 			s.out.event("message", m)
 		}
 	case *events.Receipt:

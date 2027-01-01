@@ -2,7 +2,7 @@
 // Zorel's words or the person's.
 import type { WhatsAppConversationRow, WhatsAppMessageRow } from "../repo/whatsapp"
 import { injectionWarning } from "#server/connectors/tools"
-import { isVoice, type Refusal } from "./rules"
+import type { Refusal } from "./rules"
 
 const NAME_MAX = 60
 const HIDDEN = "hidden number"
@@ -33,7 +33,7 @@ export function transcript(c: WhatsAppConversationRow, all: ReadonlyArray<WhatsA
     const who = !m.fromMe ? labelOf(c) : m.agentId ? "You" : m.personId ? "The user" : "The user, from their phone"
     const state = m.fromMe && m.agentId ? STATES[m.state] : undefined
     const what = NOT_TEXT[m.kind]
-    const heard = isVoice(m) && m.text !== ""
+    const heard = m.audio !== null && m.text !== ""
     const head = `${timeIn(m.at, zone)}, ${who}${state ? ` (${state})` : ""}${what ? `, ${what} ${heard ? "turned into text by this computer, which may get words wrong" : "you can't open"}` : ""}:`
     return m.text ? `${head}\n${m.text.split(/\r\n|[\n\r\u2028\u2029]/).map((line) => `> ${line}`).join("\n")}` : head
   })

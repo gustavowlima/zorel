@@ -14839,6 +14839,56 @@
             "unconfirmed"
           ]
         },
+        "audio": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "seconds": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "wave": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "seconds",
+                "wave"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hearing": {
           "anyOf": [
             {
@@ -14863,6 +14913,7 @@
         "text",
         "at",
         "state",
+        "audio",
         "hearing"
       ],
       "additionalProperties": true
@@ -15096,6 +15147,11 @@
     },
     "WhatsappHearSuccess": {
       "type": "null"
+    },
+    "WhatsappListenSuccess": {
+      "type": "string",
+      "format": "byte",
+      "contentEncoding": "base64"
     },
     "WhatsappSeenSuccess": {
       "type": "null"

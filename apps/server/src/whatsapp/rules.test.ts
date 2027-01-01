@@ -42,7 +42,7 @@ test("a fresh message of the contact calls the agent; an old one, or the person'
   expect(wakes([{ fromMe: true, at: now }], now)).toBe(false)
 })
 
-const message = (over: Partial<WhatsAppMessageRow>): WhatsAppMessageRow => ({ conversationId: "c", id: "1", fromMe: false, agentId: null, personId: null, kind: "text", text: "oi", at: Date.UTC(2026, 11, 31, 12, 30), state: "received", told: false, ...over })
+const message = (over: Partial<WhatsAppMessageRow>): WhatsAppMessageRow => ({ conversationId: "c", id: "1", fromMe: false, agentId: null, personId: null, kind: "text", text: "oi", audio: null, at: Date.UTC(2026, 11, 31, 12, 30), state: "received", told: false, ...over })
 
 test("a contact is named on one line, with the end of the number", () => {
   expect(labelOf(conversation)).toBe("Maria (…4821)")

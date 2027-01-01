@@ -3,7 +3,7 @@ import { expect, test } from "vitest"
 import { candidates, firstOf, notesOf, phoneText, shownOf, timeline, type Talk } from "./rules"
 
 const conversation = (id: string, over: Partial<WhatsAppConversation> = {}): WhatsAppConversation => ({ id, name: id, phone: null, lastAt: 1, agentId: "a1", chatId: `chat-${id}`, alone: false, pausedUntil: null, last: null, unread: 0, ...over })
-const message = (id: string, from: WhatsAppMessage["from"], at: number, over: Partial<WhatsAppMessage> = {}): WhatsAppMessage => ({ id, from, agentId: from === "agent" ? "a1" : null, approved: false, kind: "text", text: id, at, state: "sent", hearing: null, ...over })
+const message = (id: string, from: WhatsAppMessage["from"], at: number, over: Partial<WhatsAppMessage> = {}): WhatsAppMessage => ({ id, from, agentId: from === "agent" ? "a1" : null, approved: false, kind: "text", text: id, at, state: "sent", audio: null, hearing: null, ...over })
 const shop = { id: "n1", name: "Shop" } as WhatsAppNumber
 const help = { id: "n2", name: "Help" } as WhatsAppNumber
 

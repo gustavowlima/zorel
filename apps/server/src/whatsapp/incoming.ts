@@ -16,12 +16,12 @@ export const receive = (store: Repository, numberId: string, e: Incoming): Effec
       else if (who.name) yield* store.nameOnWhatsapp(numberId, who)
       return undefined
     }
-    const { id, fromMe, at, kind, text } = e.params
+    const { id, fromMe, at, kind, text, audio = null } = e.params
     const number = yield* store.whatsappNumber(numberId)
     if (!number) return undefined
     const c = yield* store.seenOnWhatsapp(numberId, e.params)
     if (!c.agentId) return undefined
-    const added = yield* store.addWhatsappMessage({ conversationId: c.id, id, fromMe, agentId: null, personId: null, kind, text: text.slice(0, TEXT_MAX), at, state: fromMe ? "sent" : "received", told: false })
+    const added = yield* store.addWhatsappMessage({ conversationId: c.id, id, fromMe, agentId: null, personId: null, kind, text: text.slice(0, TEXT_MAX), audio, at, state: fromMe ? "sent" : "received", told: false })
     if (!added) return undefined
     if (!fromMe) return { conversationId: c.id, from: "contact" }
     // Counted from when they wrote: a message that waited while Zorel was off doesn't start a pause now.

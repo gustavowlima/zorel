@@ -2,66 +2,76 @@ package main
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"net/http"
-	"sync"
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
 	audioTimeout = 60 * time.Second
 	maxAudio     = 5 << 20 // over half an hour of a voice message
-	// shortcut: the last recordings of a number, in memory, so an old one or one from before a restart can't be fetched;
-	// keep where they are in the session file when photos and files come
-	maxKept = 200
+	maxWave      = 64      // how many bars WhatsApp draws
 )
 
-// recordings remembers where the latest voice messages and audio files are, and the keys that open them. Those never
-// leave this program.
-type recordings struct {
-	mu   sync.Mutex
-	kept map[string]*waE2E.AudioMessage
-	keys []string // oldest first
+// recording is a voice message or an audio file, as the other side keeps it. Ref says where it is and holds the keys that
+// open it, sealed: only this program, with this session, can read it. So nothing about a message stays here.
+type recording struct {
+	Ref     []byte `json:"ref"`
+	Seconds uint32 `json:"seconds"`
+	Wave    []int  `json:"wave"` // 0 to 100, as the sender's phone heard it; may be empty
 }
 
-// Two contacts can use the same message id: a recording is its chat's.
-func recordingKey(chat, id string) string { return chat + " " + id }
+// sealer makes and reads refs. Its key comes from the session's own, so unlinking makes the refs useless.
+func sealer(session []byte) cipher.AEAD {
+	mac := hmac.New(sha256.New, session)
+	mac.Write([]byte("zorel recordings"))
+	block, err := aes.NewCipher(mac.Sum(nil))
+	if err != nil {
+		panic(err)
+	}
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		panic(err)
+	}
+	return aead
+}
 
-func (r *recordings) keep(m message, evt *events.Message) {
+func readAudio(evt *events.Message, session []byte) *recording {
 	audio := evt.Message.GetAudioMessage()
-	if audio == nil || evt.IsViewOnce || audio.GetViewOnce() {
-		return
+	if audio == nil || evt.IsViewOnce || audio.GetViewOnce() || audio.GetFileLength() > maxAudio {
+		return nil
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.kept == nil {
-		r.kept = map[string]*waE2E.AudioMessage{}
+	where, err := proto.Marshal(&waE2E.AudioMessage{DirectPath: audio.DirectPath, MediaKey: audio.MediaKey, FileSHA256: audio.FileSHA256, FileEncSHA256: audio.FileEncSHA256})
+	if err != nil {
+		return nil
 	}
-	key := recordingKey(m.Chat, m.ID)
-	if r.kept[key] == nil {
-		r.keys = append(r.keys, key)
+	r := recording{Ref: sealer(session).Seal(nil, nil, where, nil), Seconds: audio.GetSeconds(), Wave: []int{}}
+	for _, bar := range audio.GetWaveform()[:min(maxWave, len(audio.GetWaveform()))] {
+		r.Wave = append(r.Wave, int(min(bar, 100)))
 	}
-	r.kept[key] = audio
-	if len(r.keys) > maxKept {
-		delete(r.kept, r.keys[0])
-		r.keys = r.keys[1:]
-	}
+	return &r
 }
 
-func (r *recordings) find(chat, id string) *waE2E.AudioMessage {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.kept[recordingKey(chat, id)]
-}
-
-func (s *session) audio(chat, id string) (any, error) {
-	audio := s.recordings.find(chat, id)
-	if audio == nil || audio.GetFileLength() > maxAudio {
-		return nil, failed
+func (s *session) audio(ref []byte) (any, error) {
+	s.mu.Lock()
+	key := s.device.AdvSecretKey
+	s.mu.Unlock()
+	where, err := sealer(key).Open(nil, nil, ref, nil)
+	if err != nil {
+		return nil, badRequest
+	}
+	audio := &waE2E.AudioMessage{}
+	if proto.Unmarshal(where, audio) != nil {
+		return nil, badRequest
 	}
 	client, err := s.online()
 	if err != nil {

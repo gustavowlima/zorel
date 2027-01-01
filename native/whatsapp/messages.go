@@ -40,6 +40,8 @@ type message struct {
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Name   string `json:"name,omitempty"`
+
+	Audio *recording `json:"audio,omitempty"`
 }
 
 type receipt struct {

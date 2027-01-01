@@ -20,6 +20,7 @@ In order; each line leaves the repo working.
 
 - [ ] The owner links a test number (steps in `native/whatsapp/README.md`)
 - [x] Voice messages turned into text (`whatsapp/voice.ts`, `speech/`)
-- [ ] Playing a voice message; photos and files; quoting
+- [x] Playing a voice message, its words folded under it (`desk/voice.tsx`)
+- [ ] Photos and files; quoting
 - [ ] A team on one number; reactions, deletions, groups
 - [ ] Ship the program with the desktop app, the server release and the container (`native/whatsapp/README.md`, "Releases")

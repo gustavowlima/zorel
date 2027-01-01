@@ -45,7 +45,7 @@ Tucano's files are under `src/core/whatsapp/` unless a path says otherwise. "Now
 | Approval before sending, per-conversation "alone" | now | An agent speaks in the person's name | `agent.ts`, `tools.ts` |
 | Old messages do not wake the agent | now | After a day offline it must not answer yesterday | `agent.ts` (10 minutes) |
 | Audit entries | now | Admins see who linked, gave and sent | — |
-| Voice messages turned into text | now | The most common thing customers send after text | `media.ts` |
+| Voice messages played here, and turned into text | now | The most common thing customers send after text | `voice.ts` |
 | Photos and files read | next | Needs size limits and a home for files | `media.ts` |
 | Send files and images | next | After receiving works | `media.ts` |
 | Apply the contact's edits and deletions | next | An honest copy; a deletion must reach us too | `inbound.ts` |
@@ -99,7 +99,7 @@ phone ── WhatsApp ── zorel-whatsapp (Go, GPL-3.0, one per number) ──
 One JSON object per line, the same shape the server already speaks to Codex (`engines/rpc.ts`). The whole of it is in
 `native/whatsapp/PROTOCOL.md`; in short:
 
-- Requests `{id, method, params}`: `connect`, `logout`, `send {chat, id, text}`, `typing {chat, on}`, `audio {chat, id}`, `contacts`.
+- Requests `{id, method, params}`: `connect`, `logout`, `send {chat, id, text}`, `typing {chat, on}`, `audio {ref}`, `contacts`.
 - Answers `{id, result}` or `{id, error: {message}}`, where `message` is one of a few fixed words, never WhatsApp's text.
 - Events `{method, params}`: `ready`, `qr`, `connected`, `disconnected {reason, retrying}`, `message`, `receipt`, `contact`.
 - The server makes the message id, and stores it before sending: after a crash it knows what it does not know.
@@ -118,15 +118,19 @@ One JSON object per line, the same shape the server already speaks to Codex (`en
 | A phone already linked here scans it | Refused and signed out: two links would answer everyone twice |
 | No answer to a send | `unconfirmed`, told to the agent with "do not send it again"; a later receipt corrects it |
 | The program is not installed | The API says WhatsApp is not available; nothing else changes |
-| A voice message can't be heard (no speech model, over 10 minutes or 5 MB, not Opus, an old one) | It stays a label, for the agent too; the person can try again from the screen |
+| A voice message can't be heard (no speech model, over 10 minutes or 5 MB, not Opus, no longer on WhatsApp) | It stays a voice message without words, for the agent too; the person can try again from the screen |
+| A voice message can't be played | The player says so, and to open it on the phone |
 | The server restarts | Linked numbers connect again; messages nobody handled still reach the agent if they are under 10 minutes old |
 | The agent is over its hourly limit of automatic turns | The messages wait and go together later |
 
 ## Voice messages
 
-The program keeps, in memory, where the last 200 recordings are and the keys that open them; the server asks for one by its message. It
-comes as Opus, is opened on the server (`speech/opus.ts`) and heard by the speech model dictation and the meetings use (`speech/`), always
-on this machine. Only the words stay, as the message's text: the recording is never written anywhere. The agent waits for the words, at
+A message keeps where its recording is on WhatsApp and the key that opens it, sealed by the program with a key of its session: only the
+program can use it, and it works after a restart. The server asks for the recording with it each time, to play it or to hear it, and never
+writes the sound anywhere. The seal never leaves the server; a screen gets the length, the wave and the sound.
+
+To play, Opus becomes WAV on the server, because Safari and the desktop app on a Mac don't play Ogg. To hear, it is opened the same way
+(`speech/opus.ts`) and given to the speech model dictation and the meetings use (`speech/`), always on this machine. The words are kept as the message's text. The agent waits for the words, at
 most 6 minutes, and reads them quoted like any text of the contact, with a note that the computer wrote them down and may be wrong. Only
 conversations given to an agent are heard. A recording is a stranger's file: its size is limited while it downloads, its length while it
 is opened, and at most 5 of a conversation wait at once.
@@ -187,6 +191,6 @@ person's choice.
 - Each side has its own draft, and words that failed return to their own side. A note while the agent's message waits for an answer is the
   "no" to it, with what to change: queued, it would be read only after the wrong message went.
 - It opens on the conversation that waits for the person, else on the latest. Notes in a row share one card.
-- A voice message shows its words under its label, marked as automatic text. While there is no speech model, a button on it offers the
-  download, the same as dictation's, and then turns that message into text.
-- Not yet: playing a voice message, photos and files, quoting, a team on one number, groups, a "read only" agent, notes about a contact, the phone app.
+- A voice message is a player: play, the wave to move in, the length. Its words are folded under it, showing the first line. One without
+  words has a quiet "Transcribe", never a solid button; with no speech model it offers the download, the same as dictation's.
+- Not yet: playing faster, photos and files, quoting, a team on one number, groups, a "read only" agent, notes about a contact, the phone app.

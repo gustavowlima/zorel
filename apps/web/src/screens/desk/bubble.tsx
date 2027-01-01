@@ -3,14 +3,13 @@
 import type { WhatsAppConversation, WhatsAppMessage } from "@zorel/client"
 import { formatTime } from "@zorel/i18n"
 import { Check, Checks, Clock, FileIcon, FileImage, Lock, Mic, People, Smartphone, Warning, type ZIcon } from "@zorel/icons"
-import { AgentFace, Button, PersonAvatar, Spinner, cx } from "@zorel/ui"
-import { useState } from "react"
+import { AgentFace, PersonAvatar, cx } from "@zorel/ui"
 import { publicUrl } from "../../components/logo-tile"
 import { agentName } from "../../shell/labels"
 import type { Agent } from "../../shell/types"
-import { SpeechModelMenu, useSpeechModel } from "../chat/composer/speech-model"
 import { m } from "./messages"
 import { nameOf, type Note } from "./rules"
+import { VoiceMessage } from "./voice"
 
 const STATE: Record<Exclude<WhatsAppMessage["state"], "received">, { icon: ZIcon; tone: string }> = {
   sending: { icon: Clock, tone: "text-fg-dim" },
@@ -56,42 +55,29 @@ function Signature({ message: x, agents }: { message: WhatsAppMessage; agents: r
   )
 }
 
-/** A voice message that is still sound: its words come from the speech model dictation uses, on Zorel's computer. */
-function Hear({ message: x, onHear }: { message: WhatsAppMessage; onHear: (id: string) => Promise<unknown> }) {
-  const [note, setNote] = useState<string | null>(null)
-  const model = useSpeechModel({ onNote: setNote, onReady: () => void onHear(x.id).catch(() => setNote(m("notHeard"))) })
-  if (x.hearing === "now") return <span role="status" className="mt-1 inline-flex items-center gap-2 text-small text-fg-muted"><Spinner label={m("hearing")} />{m("hearing")}</span>
-  const label = model.percent ?? m(x.hearing === "failed" ? "hearAgain" : "hear")
-  return (
-    <span className="mt-1.5 mb-0.5 inline-flex flex-wrap items-center gap-2 text-small text-fg-muted">
-      {note ?? (x.hearing === "failed" && m("notHeard"))}
-      {model.ready
-        ? <Button size="sm" onPress={() => void model.press()}>{label}</Button>
-        : <SpeechModelMenu model={model} offer={m("hearOffer")} trigger={<Button size="sm" className="tabular-nums">{label}</Button>} />}
-    </span>
-  )
-}
+interface BubbleProps { conversationId: string; message: WhatsAppMessage; signed: boolean; agents: readonly Agent[]; onHear: (id: string) => Promise<unknown> }
 
-export function Bubble({ message: x, signed, agents, onHear }: { message: WhatsAppMessage; signed: boolean; agents: readonly Agent[]; onHear: (id: string) => Promise<unknown> }) {
+export function Bubble({ conversationId, message: x, signed, agents, onHear }: BubbleProps) {
   const ours = x.from !== "contact"
   const Kind = x.kind === "text" ? undefined : (NOT_TEXT[x.kind] ?? FileIcon)
-  const voice = x.kind === "voice" || x.kind === "audio"
+  const sent = <span className="flex items-center gap-1 text-label leading-label text-fg-dim tabular-nums">{formatTime(x.at, x.at)}<Ticks state={x.state} /></span>
   const wrong = x.state === "failed" || x.state === "unconfirmed"
   return (
     <div className={cx("flex max-w-[78%] flex-col gap-1 phone:max-w-[88%]", ours ? "items-end self-end" : "items-start self-start")}>
       {signed && <Signature message={x} agents={agents} />}
       <div className={cx("max-w-full rounded-bubble px-3.5 py-2 text-body leading-body text-fg select-text", ours ? "rounded-tr-tag bg-raised" : "rounded-tl-tag border border-border bg-surface")}>
+        {x.audio ? <VoiceMessage conversationId={conversationId} message={x} audio={x.audio} end={sent} onHear={onHear} /> : <>
         {Kind && (
           <span className="flex items-center gap-2 text-fg-secondary">
             <Kind size={16} aria-hidden className="flex-none text-fg-muted" />
             {m(x.kind as Exclude<WhatsAppMessage["kind"], "text">)}
-            {voice && x.text ? <span className="text-small text-fg-dim">{m("heard")}</span> : !ours && x.hearing !== "now" && <span className="text-small text-fg-dim">{m("onThePhone")}</span>}
+            {!ours && <span className="text-small text-fg-dim">{m("onThePhone")}</span>}
           </span>
         )}
-        {voice && !x.text && <Hear message={x} onHear={onHear} />}
         {x.text && <span className="whitespace-pre-wrap wrap-anywhere">{x.text}</span>}
         {/* Beside the last word where there is room, under it where there isn't. */}
-        <span className="float-right mt-1 ml-3 flex items-center gap-1 text-label leading-label text-fg-dim tabular-nums">{formatTime(x.at, x.at)}<Ticks state={x.state} /></span>
+        <span className="float-right mt-1 ml-3">{sent}</span>
+        </>}
       </div>
       {wrong && <span className={cx("text-small leading-small", x.state === "failed" ? "text-danger" : "text-warning")}>{m(x.state as "failed" | "unconfirmed")}</span>}
     </div>

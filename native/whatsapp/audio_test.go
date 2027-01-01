@@ -1,9 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,31 +14,35 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func TestTheLatestRecordingsAreKept(t *testing.T) {
-	var r recordings
-	said := func(chat, id string, audio *waE2E.AudioMessage, once bool) {
-		r.keep(message{Chat: chat, ID: id}, &events.Message{Message: &waE2E.Message{AudioMessage: audio}, IsViewOnce: once})
+func TestARecordingIsSealedForItsOwnSession(t *testing.T) {
+	path, secret := "/v/t62.7117-24/1", []byte("the media key")
+	heard := func(audio *waE2E.AudioMessage, once bool) *recording {
+		return readAudio(&events.Message{Message: &waE2E.Message{AudioMessage: audio}, IsViewOnce: once}, []byte("session"))
 	}
-	one, two := &waE2E.AudioMessage{}, &waE2E.AudioMessage{}
-	said("5511", "A", one, false)
-	said("5522", "A", two, false) // another contact with the same id
-	said("5511", "B", &waE2E.AudioMessage{}, true)
-	said("5511", "C", &waE2E.AudioMessage{ViewOnce: proto.Bool(true)}, false)
-	said("5511", "D", nil, false)
-	if r.find("5511", "A") != one || r.find("5522", "A") != two {
-		t.Error("a recording is not its chat's")
+	r := heard(&waE2E.AudioMessage{DirectPath: &path, MediaKey: secret, Seconds: proto.Uint32(7), Waveform: append([]byte{0, 50, 200}, make([]byte, 100)...)}, false)
+	if r == nil || r.Seconds != 7 || len(r.Wave) != maxWave || r.Wave[1] != 50 || r.Wave[2] != 100 {
+		t.Fatalf("got %+v", r)
 	}
-	for _, id := range []string{"B", "C", "D"} {
-		if r.find("5511", id) != nil {
-			t.Errorf("%s was kept", id)
+	if bytes.Contains(r.Ref, secret) || bytes.Contains(r.Ref, []byte(path)) {
+		t.Error("the ref can be read")
+	}
+	where, err := sealer([]byte("session")).Open(nil, nil, r.Ref, nil)
+	audio := &waE2E.AudioMessage{}
+	if err != nil || proto.Unmarshal(where, audio) != nil || audio.GetDirectPath() != path || !bytes.Equal(audio.MediaKey, secret) {
+		t.Errorf("it doesn't open: %v", err)
+	}
+	if _, err := sealer([]byte("another")).Open(nil, nil, r.Ref, nil); err == nil {
+		t.Error("another session opens it")
+	}
+	for name, r := range map[string]*recording{
+		"a view-once message":   heard(&waE2E.AudioMessage{}, true),
+		"a view-once recording": heard(&waE2E.AudioMessage{ViewOnce: proto.Bool(true)}, false),
+		"a big one":             heard(&waE2E.AudioMessage{FileLength: proto.Uint64(maxAudio + 1)}, false),
+		"none":                  heard(nil, false),
+	} {
+		if r != nil {
+			t.Errorf("%s has a ref", name)
 		}
-	}
-	for i := range maxKept {
-		said("5533", fmt.Sprint(i), one, false)
-		said("5533", fmt.Sprint(i), one, false) // it came again
-	}
-	if r.find("5511", "A") != nil || r.find("5533", "0") == nil || len(r.kept) != maxKept || len(r.keys) != maxKept {
-		t.Errorf("%d kept", len(r.kept))
 	}
 }
 

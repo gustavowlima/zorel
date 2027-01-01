@@ -29,9 +29,6 @@ export type Refusal = "taken" | "paused" | "messages" | "contacts" | "offline" |
 export const countOn = (number: Pick<WhatsAppNumberRow, "day" | "messagesToday" | "contactsToday">, day: string) =>
   number.day === day ? { day, messagesToday: number.messagesToday, contactsToday: number.contactsToday } : { day, messagesToday: 0, contactsToday: 0 }
 
-/** What can be turned into words. */
-export const isVoice = (m: Pick<WhatsAppMessageRow, "kind">) => m.kind === "voice" || m.kind === "audio"
-
 export const isPaused = (c: Pick<WhatsAppConversationRow, "pausedUntil">, now: number) => (c.pausedUntil ?? 0) > now
 
 /** Why this agent may not write to the contact now; undefined: it may. */

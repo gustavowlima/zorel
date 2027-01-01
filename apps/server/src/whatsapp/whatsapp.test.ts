@@ -445,6 +445,7 @@ test("nothing it logs names a phone, a contact, a message or a code", () => {
 })
 
 const VOICE = await Bun.file(join(import.meta.dir, "../fixtures/voice.ogg")).arrayBuffer().then((b) => Buffer.from(b).toString("base64"))
+const AUDIO = { ref: "sealed", seconds: 1, wave: [0, 50, 100] }
 /** A speech model that is there, or not, and hears what `words` says. */
 const speech = (words: () => Effect.Effect<string, SpeechFailed>, installed = () => true) =>
   Layer.succeed(Speech, { ready: () => Effect.sync(() => (installed() ? ("whisper-base" as const) : undefined)), hear: (_root, _id, samples) => (samples.length > 15_000 ? words() : Effect.succeed("cut off")) })
@@ -456,7 +457,7 @@ test("a voice message is turned into words on the way: the agent waits for them,
     Effect.gen(function* () {
       const { c } = yield* given(w)
       w.fake.on.reply = (r) => (r.method === "audio" ? { result: { data: VOICE } } : undefined)
-      w.program().hears(MARIA, "", { kind: "voice", id: "V1" })
+      w.program().hears(MARIA, "", { kind: "voice", id: "V1", audio: AUDIO })
       yield* until(() => Effect.sync(() => w.whatsapp.voiceOf(c.id, "V1") === "now"))
       w.program().hears(MARIA, "did you hear it?")
       yield* Effect.sleep("600 millis") // past the quiet time and the longest burst
@@ -466,7 +467,7 @@ test("a voice message is turned into words on the way: the agent waits for them,
       expect(heard[0]).toContain("a voice message turned into text by this computer, which may get words wrong:\n> do you open\n> on Sunday?")
       expect(heard[0]).toContain("> did you hear it?")
       expect(w.whatsapp.voiceOf(c.id, "V1")).toBeNull()
-      expect(w.program().asked.filter((r) => r.method === "audio").map((r) => r.params)).toEqual([{ chat: MARIA, id: "V1" }])
+      expect(w.program().asked.filter((r) => r.method === "audio").map((r) => r.params)).toEqual([{ ref: "sealed" }])
     }), speech(() => Effect.promise(() => words.promise)))
 })
 
@@ -479,15 +480,15 @@ test("a voice message that can't be heard stays a label, holds nothing up, and c
     Effect.gen(function* () {
       const { c } = yield* given(w)
       const turn = (n: number) => Effect.andThen(until(() => Effect.sync(() => heard.length === n)), idle(w, c.chatId!))
-      w.program().hears(MARIA, "", { kind: "voice", id: "V1" }) // no model
+      w.program().hears(MARIA, "", { kind: "voice", id: "V1", audio: AUDIO }) // no model
       yield* turn(1)
       expect(heard[0]).toContain("a voice message you can't open")
       expect(w.program().asked.some((r) => r.method === "audio")).toBe(false)
-      expect(yield* w.whatsapp.hear(c, "V1")).toBe(false)
+      expect(yield* w.whatsapp.hear({ numberId: w.number, conversationId: c.id, id: "V1", ref: "sealed" })).toBe(false)
 
       installed = true
       w.fake.on.reply = (r) => (r.method === "audio" ? { code: "failed" } : undefined)
-      w.program().hears(MARIA, "", { kind: "audio", id: "V2" })
+      w.program().hears(MARIA, "", { kind: "audio", id: "V2", audio: AUDIO })
       yield* turn(2)
       expect(w.whatsapp.voiceOf(c.id, "V2")).toBe("failed")
       expect(heard[1]).toContain("an audio file you can't open")
@@ -495,7 +496,7 @@ test("a voice message that can't be heard stays a label, holds nothing up, and c
       expect(logs.join()).not.toContain("5511")
 
       w.fake.on.reply = (r) => (r.method === "audio" ? { result: { data: VOICE } } : undefined)
-      expect(yield* w.whatsapp.hear(c, "V1")).toBe(true)
+      expect(yield* w.whatsapp.hear({ numberId: w.number, conversationId: c.id, id: "V1", ref: "sealed" })).toBe(true)
       yield* until(() => Effect.map(w.store.whatsappMessage(c.id, "V1"), (x) => x?.text === "good morning"))
       expect(heard).toHaveLength(2) // the agent reads it with what comes next
       w.program().hears(MARIA, "so?")

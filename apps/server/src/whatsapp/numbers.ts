@@ -17,8 +17,8 @@ import { makeOutgoing } from "./outgoing"
 import { type Link, LinkFailed, openLink, WhatsAppProgram } from "./program"
 import { type LinkEvent, PROTOCOL } from "./protocol"
 import type { WhatsAppConversationRow, WhatsAppNumberRow } from "../repo/whatsapp"
-import { isVoice, PACE } from "./rules"
-import { makeVoice } from "./voice"
+import { PACE } from "./rules"
+import { makeVoice, soundOf, type Voice } from "./voice"
 
 type Now = Pick<WhatsAppNumber, "state" | "problem" | "qr">
 const STOPPED: Now = { state: "stopped", problem: null, qr: null }
@@ -34,6 +34,7 @@ const makeWhatsApp = Effect.gen(function* () {
   const arrivals = yield* PubSub.unbounded<Arrival>()
   const states = new Map<string, Now>()
   const links = new Map<string, Link>()
+  const linkOf = (id: string) => Effect.suspend(() => Effect.fromNullishOr(links.get(id)).pipe(Effect.mapError(() => new LinkFailed({ code: "gone" }))))
   const telling = yield* FiberMap.make<string>()
   /** Something of the number changed: its owner's screens read it again. Many at once (a phone's list arriving) are told as one. */
   const moved = (id: string) =>
@@ -81,7 +82,7 @@ const makeWhatsApp = Effect.gen(function* () {
               const arrived = yield* receive(store, id, e)
               const link = links.get(id)
               // Before the agent hears of it: it waits for the words.
-              if (arrived && link && e.method === "message" && isVoice(e.params)) yield* voice.hear(link, { numberId: id, conversationId: arrived.conversationId, chat: e.params.chat, id: e.params.id })
+              if (arrived && link && e.method === "message" && e.params.audio) yield* voice.hear(link, { numberId: id, conversationId: arrived.conversationId, id: e.params.id, ref: e.params.audio.ref })
               yield* moved(id)
               if (arrived) yield* PubSub.publish(arrivals, arrived)
             })
@@ -142,18 +143,16 @@ const makeWhatsApp = Effect.gen(function* () {
     now: (id: string): Now => states.get(id) ?? STOPPED,
     runs,
     link: (id: string) => start(id, true),
-    contacts: (id: string) => Effect.suspend(() => links.get(id)?.contacts ?? new LinkFailed({ code: "gone" })),
+    contacts: (id: string) => Effect.flatMap(linkOf(id), (link) => link.contacts),
     remove,
     arrivals,
     moved,
     hearing: voice.hearing,
     voiceOf: voice.stateOf,
     /** A voice message that wasn't heard as it came, asked for by the person. False: there is no speech model. */
-    hear: (c: WhatsAppConversationRow, id: string) =>
-      Effect.suspend(() => {
-        const link = links.get(c.numberId)
-        return link ? Effect.tap(voice.hear(link, { numberId: c.numberId, conversationId: c.id, chat: c.contact, id }), () => moved(c.numberId)) : Effect.fail(new LinkFailed({ code: "gone" }))
-      }),
+    hear: (v: Voice) => Effect.flatMap(linkOf(v.numberId), (link) => Effect.tap(voice.hear(link, v), () => moved(v.numberId))),
+    /** Its sound, to play. */
+    listen: (numberId: string, ref: string) => Effect.flatMap(linkOf(numberId), (link) => soundOf(link, ref)),
     /** The person answers in it from now on: the agent stops, until the pause ends or they give it back. */
     pause: (c: WhatsAppConversationRow, number: WhatsAppNumberRow) =>
       Effect.tap(store.updateWhatsappConversation(c.id, { pausedUntil: Math.max(c.pausedUntil ?? 0, Date.now() + number.pauseMinutes * 60_000) }), () =>
