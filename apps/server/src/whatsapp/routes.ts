@@ -12,14 +12,10 @@ import { Runtime } from "#server/runtime"
 import type { WhatsAppConversationRow, WhatsAppMessageRow, WhatsAppNumberRow } from "../repo/whatsapp"
 import { give, isAlone, takeBack } from "./given"
 import { WhatsApp } from "./numbers"
-import { countOn } from "./rules"
+import { countOn, isVoice } from "./rules"
 import { phoneOf } from "./words"
 
 const SHOWN = 300 // shortcut: a conversation shows its latest messages; add paging when one passes this
-
-const messageView = ({ id, fromMe, agentId, personId, kind, text, at, state }: WhatsAppMessageRow): WhatsAppMessage => ({
-  id, from: !fromMe ? "contact" : agentId ? "agent" : personId ? "zorel" : "phone", agentId, approved: agentId !== null && personId !== null, kind, text, at, state
-})
 
 export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
   Effect.gen(function* () {
@@ -28,6 +24,9 @@ export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
     const audit = yield* Audit
     const whatsapp = yield* WhatsApp
 
+    const messageView = ({ conversationId, id, fromMe, agentId, personId, kind, text, at, state }: WhatsAppMessageRow): WhatsAppMessage => ({
+      id, from: !fromMe ? "contact" : agentId ? "agent" : personId ? "zorel" : "phone", agentId, approved: agentId !== null && personId !== null, kind, text, at, state, hearing: whatsapp.voiceOf(conversationId, id)
+    })
     const numberView = (row: WhatsAppNumberRow) =>
       Effect.map(personZone(store, row.ownerId), (zone): WhatsAppNumber => {
         const { messagesToday, contactsToday } = countOn(row, localDate(Date.now(), zone))
@@ -138,6 +137,14 @@ export const WhatsAppRoutes = HttpApiBuilder.group(Api, "whatsapp", (h) =>
           const paused = (yield* whatsapp.pause(conversation, number))! // before it leaves, so the agent doesn't speak over it
           const sent = yield* whatsapp.write(paused, number.ownerId, payload.text)
           return sent ? messageView(sent) : yield* new WhatsAppUnavailable()
+        })
+      )
+      .handle("hear", ({ params }) =>
+        Effect.gen(function* () {
+          const { conversation } = yield* myGiven(params.id)
+          const message = yield* store.whatsappMessage(conversation.id, params.messageId)
+          if (!message || !isVoice(message) || message.text) return yield* new HttpApiError.NotFound()
+          if (!(yield* unavailable(whatsapp.hear(conversation, message.id)))) return yield* new WhatsAppUnavailable()
         })
       )
       .handle("seen", ({ params }) =>

@@ -17,6 +17,7 @@ phone is the `chat` and the hidden id comes as `alt`: a conversation first seen 
 | `logout` | | `told: boolean` | Unlinks and erases the session. `told` is false when WhatsApp could not be told: the device then stays in the phone's list until removed there |
 | `send` | `chat, id, text` | `at` | Sends a text. The caller makes the `id` (`3EB0` and 18 upper-case hex digits), so it can store the message first; the same id again is the same message |
 | `typing` | `chat, on` | `{}` | Shows or hides "typing…" |
+| `audio` | `chat, id` | `data` | The recording of a `voice` or `audio` message, in base64, as WhatsApp keeps it (a voice message is Opus in Ogg). Only of the last 200 since the program started and up to 5 MB, never a view-once one: else `failed` |
 | `contacts` | | `[{chat, alt?, name}]` | The phone's address book |
 
 | Code | Meaning |

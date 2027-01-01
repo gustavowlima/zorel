@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const engine = vi.hoisted(() => ({
   changes: () => () => {},
-  whatsapp: { conversations: vi.fn(), messages: vi.fn(), write: vi.fn(), seen: vi.fn(), takeOver: vi.fn(), handBack: vi.fn(), contacts: vi.fn(), start: vi.fn(), give: vi.fn() },
+  whatsapp: { conversations: vi.fn(), messages: vi.fn(), write: vi.fn(), seen: vi.fn(), takeOver: vi.fn(), handBack: vi.fn(), contacts: vi.fn(), start: vi.fn(), give: vi.fn(), hear: vi.fn() },
+  meetings: { dictation: vi.fn(), downloadSpeechModel: vi.fn() },
   approvals: { decide: vi.fn() },
   chats: { isAdminsOnly: () => false, send: vi.fn() }
 }))
@@ -32,7 +33,7 @@ import DeskScreen from "./index"
 setLocale("en")
 const number = (id: string, name: string) => ({ id, name, phone: "5511900000000", state: "connected", problem: null, qr: null, dailyMessages: 50, dailyContacts: 5, pauseMinutes: 60, messagesToday: 0, contactsToday: 0, createdAt: 1 }) as WhatsAppNumber
 const conversation = (id: string, over: Partial<WhatsAppConversation> = {}): WhatsAppConversation => ({ id, name: `${id} Silva`, phone: "5511987654321", lastAt: 5, agentId: "a1", chatId: `chat-${id}`, alone: false, pausedUntil: null, last: null, unread: 0, ...over })
-const message = (id: string, from: WhatsAppMessage["from"], over: Partial<WhatsAppMessage> = {}): WhatsAppMessage => ({ id, from, agentId: from === "agent" ? "a1" : null, approved: false, kind: "text", text: id, at: 1, state: from === "contact" ? "received" : "read", ...over })
+const message = (id: string, from: WhatsAppMessage["from"], over: Partial<WhatsAppMessage> = {}): WhatsAppMessage => ({ id, from, agentId: from === "agent" ? "a1" : null, approved: false, kind: "text", text: id, at: 1, state: from === "contact" ? "received" : "read", hearing: null, ...over })
 
 const numbers = [number("n1", "Shop"), number("n2", "Help")]
 const open = (over: Record<string, unknown> = {}, at = "/Marta") =>
@@ -151,4 +152,25 @@ test("with no number it offers to link one, but not while the list still loads",
   cleanup()
   open({ desk: { asked: true, available: true, numbers: [], conversationOf: new Map() } }, "/")
   expect(screen.getByRole("button", { name: "Link a number" })).toBeTruthy()
+})
+
+test("a voice message shows its words as automatic text; one still to be heard can be, with a voice model to download when there is none", async () => {
+  const model = (id: string, more = {}) => ({ id, sizeMb: 100, installed: false, downloading: false, ...more })
+  engine.whatsapp.messages.mockResolvedValue([message("v1", "contact", { kind: "voice", text: "Do you open on Sunday?" }), message("v2", "contact", { kind: "voice", text: "", hearing: "now" }), message("v3", "contact", { kind: "voice", text: "" })])
+  engine.meetings.dictation.mockResolvedValue({ ready: false, canDownload: true, models: [model("parakeet-v3"), model("whisper-base")] })
+  open()
+  expect(await screen.findByText("Do you open on Sunday?")).toBeTruthy()
+  expect(screen.getByText("automatic text")).toBeTruthy()
+  expect(screen.getByText("Turning into text…")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Turn into text" }))
+  expect(await screen.findAllByRole("menuitem")).toHaveLength(2)
+  expect(engine.whatsapp.hear).not.toHaveBeenCalled()
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+  engine.meetings.dictation.mockResolvedValue({ ready: true, canDownload: true, models: [model("parakeet-v3", { installed: true })] })
+  engine.whatsapp.messages.mockResolvedValue([message("v3", "contact", { kind: "voice", text: "", hearing: "failed" })])
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+  fireEvent.click(screen.getByRole("button", { name: "Turn into text" }))
+  await waitFor(() => expect(engine.whatsapp.hear).toHaveBeenCalledWith("Marta", "v3"))
+  expect(await screen.findByText("It couldn't be turned into text.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
 })

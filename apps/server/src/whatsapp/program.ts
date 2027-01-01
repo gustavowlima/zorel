@@ -45,6 +45,8 @@ export const openLink = Effect.fnUntraced(function* (command: ReadonlyArray<stri
     logout: Effect.flatMap(ask("logout", {}), (r) => Effect.map(answered(Schema.Struct({ told: Schema.Boolean }), r), (a) => a.told)),
     send: (chat: string, id: string, text: string) => Effect.asVoid(ask("send", { chat, id, text }, SEND_MS)),
     typing: (chat: string, on: boolean) => Effect.asVoid(ask("typing", { chat, on })),
+    /** The recording of a voice message that came since the program started. */
+    audio: (chat: string, id: string) => Effect.flatMap(ask("audio", { chat, id }, SEND_MS), (r) => Effect.map(answered(Schema.Struct({ data: Schema.String }), r), (a) => Buffer.from(a.data, "base64"))),
     contacts: Effect.flatMap(ask("contacts", {}), (r) => answered(Contacts, r)),
     ended: Effect.asVoid(rpc.ended)
   }

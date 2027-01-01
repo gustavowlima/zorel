@@ -50,12 +50,12 @@ const rmsOf = (samples: Float32Array) => {
   return Math.sqrt(sum / Math.max(1, samples.length))
 }
 
-const join = (frames: ReadonlyArray<PcmFrame>): Float32Array => {
-  const out = new Float32Array(frames.reduce((n, f) => n + f.samples.length, 0))
+export const joined = (pieces: ReadonlyArray<Float32Array>): Float32Array => {
+  const out = new Float32Array(pieces.reduce((n, piece) => n + piece.length, 0))
   let at = 0
-  for (const frame of frames) {
-    out.set(frame.samples, at)
-    at += frame.samples.length
+  for (const piece of pieces) {
+    out.set(piece, at)
+    at += piece.length
   }
   return out
 }
@@ -105,7 +105,7 @@ export const makeChunker = (config: ChunkerConfig = CHUNKER): Chunker => {
     while (from < frames.length && frames[from]!.quiet) from++
     const body = frames.slice(Math.max(0, from - 1))
     if (speech(body) < config.minSpeechMs) return []
-    return [{ startMs: body[0]!.frame.atMs, endMs: body[0]!.frame.atMs + span(body), speaker, samples: join(body.map((h) => h.frame)), hardCut }]
+    return [{ startMs: body[0]!.frame.atMs, endMs: body[0]!.frame.atMs + span(body), speaker, samples: joined(body.map((h) => h.frame.samples)), hardCut }]
   }
 
   const cut = (at: number, hardCut: boolean): Chunk[] => {

@@ -132,9 +132,15 @@ test("an admin links a number, gives a conversation and unlinks it; nobody else 
   expect((await ana("POST", `${talk}/messages`, { text: "It is" })).json).toMatchObject({ from: "zorel", state: "sent", text: "It is", approved: false } as never)
   expect(((await ana("GET", `${talk}/messages`)).json as WhatsAppMessage[]).map((m) => m.from)).toEqual(["contact", "zorel"])
   expect((await zeNow()).pausedUntil).toBeGreaterThan(Date.now())
+  // A voice message: nothing to hear it with here, and a text or an unknown one isn't for hearing.
+  program.say("message", { chat: "5522@s.whatsapp.net", id: "V 1/2", fromMe: false, at: Date.now(), kind: "voice", text: "" })
+  await until(async () => (await zeNow()).last?.kind === "voice")
+  const hear = (id: string) => `${talk}/messages/${encodeURIComponent(id)}/hear`
+  expect((await zeNow()).last?.hearing).toBeNull()
+  expect(await Promise.all(["V 1/2", "M1", "none"].map(async (id) => (await ana("POST", hear(id))).status))).toEqual([503, 404, 404])
   expect((await ana("POST", `${talk}/resume`)).json).toMatchObject({ pausedUntil: null } as never)
   expect(((await ana("POST", `${talk}/pause`)).json as WhatsAppConversation).pausedUntil).toBeGreaterThan(Date.now())
-  for (const [method, path, body] of [["GET", `${talk}/messages`], ["POST", `${talk}/messages`, { text: "hi" }], ["POST", `${talk}/seen`], ["POST", `${talk}/pause`]] as const)
+  for (const [method, path, body] of [["GET", `${talk}/messages`], ["POST", `${talk}/messages`, { text: "hi" }], ["POST", `${talk}/seen`], ["POST", `${talk}/pause`], ["POST", hear("V 1/2")]] as const)
     expect([path, (await bia(method, path, body)).status, (await caio(method, path, body)).status]).toEqual([path, 404, 403])
 
   // Another admin's: not there.

@@ -12,15 +12,15 @@ import { DataDir } from "#server/storage/data-dir"
 import { Actions, Audit } from "#server/access/audit"
 import { type Repository, Store } from "../db"
 import { notFound } from "#server/http/route-helpers"
+import { chosenSpeechModel, isDownloading, type LocalSpeechModelId, MEETING_SPEECH_MODEL, removeSpeechModel, speechModelsRoot, speechModelStatus, startSpeechModelDownload } from "#server/speech/model"
+import { localSpeechModels, samplesOf, Speech, warm } from "#server/speech/recording"
 import { Secrets, seal, unseal } from "../secrets"
 import { MeetingBot, type Sink } from "./bot"
 import { MEETING_ACCOUNT_KEY, savedMeetingCookies } from "./account"
 import { checkMeetingBrowser } from "./meet"
 import { openRouterAudioModels } from "./openrouter-models"
 import { reviseMeetingNotes } from "./notes"
-import { dictate, localSpeechModels, warm } from "./dictation"
-import { DEFAULT_SPEECH_MODEL, isDownloading, isSpeechModel, type LocalSpeechModelId, type SpeechModelId, removeSpeechModel, speechModelStatus, startSpeechModelDownload } from "./model"
-import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SPEECH_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
+import { MEETING_AUTO_NOTES, MEETING_BOT_ENABLED, MEETING_OPENROUTER_MODEL, MEETING_SUMMARY_MODEL } from "./keys"
 import { MeetingRunner } from "./runner"
 import { beginNotes, meetingDay, notesStatus, writeNotes } from "./generate"
 import { triageSuggestion } from "./triage"
@@ -47,7 +47,8 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
     const bot = yield* MeetingBot
     const runner = yield* MeetingRunner
     const starting = yield* Semaphore.make(1)
-    const modelsRoot = join(yield* DataDir, "meeting-models")
+    const modelsRoot = speechModelsRoot(yield* DataDir)
+    const speech = yield* Speech
     const key = Effect.gen(function* () {
       if (!secrets.get(MEETINGS_KEY)) yield* secrets.set(MEETINGS_KEY, randomBytes(32).toString("hex"))
       return Buffer.from(secrets.get(MEETINGS_KEY)!, "hex")
@@ -58,13 +59,12 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
         return row && row.personId === (yield* Actor).id ? row : yield* notFound()
       })
     const actor = Effect.map(Actor, (me) => ({ type: "user" as const, id: me.id }))
-    const chosenSpeechModel = Effect.map(store.preference(MEETING_SPEECH_MODEL), (saved) => isSpeechModel(saved ?? undefined) ? saved as SpeechModelId : DEFAULT_SPEECH_MODEL)
     const settings = Effect.gen(function* () {
       const me = yield* Actor
       const enabled = (yield* store.preference(MEETING_BOT_ENABLED)) === "1"
       const canEdit = me.role !== "member"
       const models = canEdit ? {
-        speechModel: yield* chosenSpeechModel,
+        speechModel: yield* chosenSpeechModel(store),
         speechModels: yield* Effect.promise(() => speechModelStatus(modelsRoot, !!secrets.get("OPENROUTER_API_KEY"))),
         summaryModel: (yield* store.preference(MEETING_SUMMARY_MODEL)) || null,
         openRouterModel: (yield* store.preference(MEETING_OPENROUTER_MODEL)) || null,
@@ -147,15 +147,15 @@ export const MeetingsRoutes = HttpApiBuilder.group(Api, "meetings", (h) =>
           : Effect.promise(() => removeSpeechModel(modelsRoot, params.id))))
       ))
       .handle("dictation", () => Effect.gen(function* () {
-        const models = yield* Effect.flatMap(chosenSpeechModel, (chosen) => localSpeechModels(modelsRoot, chosen))
+        const models = yield* Effect.flatMap(chosenSpeechModel(store), (chosen) => localSpeechModels(modelsRoot, chosen))
         const ready = models.find((model) => model.installed)
         if (ready) yield* warm(modelsRoot, ready.id as LocalSpeechModelId) // asked when the microphone is pressed
         return { ready: !!ready, canDownload: (yield* Actor).role !== "member", models }
       }))
       .handle("dictate", ({ payload }) => Effect.gen(function* () {
-        const model = (yield* Effect.flatMap(chosenSpeechModel, (chosen) => localSpeechModels(modelsRoot, chosen))).find((one) => one.installed)
+        const model = yield* speech.ready(store, modelsRoot)
         if (!model) return yield* new HttpApiError.Conflict()
-        const text = yield* Effect.mapError(dictate(modelsRoot, model.id as LocalSpeechModelId, payload.audio), () => new HttpApiError.ServiceUnavailable())
+        const text = yield* Effect.mapError(speech.hear(modelsRoot, model, samplesOf(payload.audio)), () => new HttpApiError.ServiceUnavailable())
         return { text }
       }))
       .handle("checkBrowser", () => Effect.andThen(admin, checkMeetingBrowser))

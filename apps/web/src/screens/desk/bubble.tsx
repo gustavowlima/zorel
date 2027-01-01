@@ -3,10 +3,12 @@
 import type { WhatsAppConversation, WhatsAppMessage } from "@zorel/client"
 import { formatTime } from "@zorel/i18n"
 import { Check, Checks, Clock, FileIcon, FileImage, Lock, Mic, People, Smartphone, Warning, type ZIcon } from "@zorel/icons"
-import { AgentFace, PersonAvatar, cx } from "@zorel/ui"
+import { AgentFace, Button, PersonAvatar, Spinner, cx } from "@zorel/ui"
+import { useState } from "react"
 import { publicUrl } from "../../components/logo-tile"
 import { agentName } from "../../shell/labels"
 import type { Agent } from "../../shell/types"
+import { SpeechModelMenu, useSpeechModel } from "../chat/composer/speech-model"
 import { m } from "./messages"
 import { nameOf, type Note } from "./rules"
 
@@ -54,9 +56,26 @@ function Signature({ message: x, agents }: { message: WhatsAppMessage; agents: r
   )
 }
 
-export function Bubble({ message: x, signed, agents }: { message: WhatsAppMessage; signed: boolean; agents: readonly Agent[] }) {
+/** A voice message that is still sound: its words come from the speech model dictation uses, on Zorel's computer. */
+function Hear({ message: x, onHear }: { message: WhatsAppMessage; onHear: (id: string) => Promise<unknown> }) {
+  const [note, setNote] = useState<string | null>(null)
+  const model = useSpeechModel({ onNote: setNote, onReady: () => void onHear(x.id).catch(() => setNote(m("notHeard"))) })
+  if (x.hearing === "now") return <span role="status" className="mt-1 inline-flex items-center gap-2 text-small text-fg-muted"><Spinner label={m("hearing")} />{m("hearing")}</span>
+  const label = model.percent ?? m(x.hearing === "failed" ? "hearAgain" : "hear")
+  return (
+    <span className="mt-1.5 mb-0.5 inline-flex flex-wrap items-center gap-2 text-small text-fg-muted">
+      {note ?? (x.hearing === "failed" && m("notHeard"))}
+      {model.ready
+        ? <Button size="sm" onPress={() => void model.press()}>{label}</Button>
+        : <SpeechModelMenu model={model} offer={m("hearOffer")} trigger={<Button size="sm" className="tabular-nums">{label}</Button>} />}
+    </span>
+  )
+}
+
+export function Bubble({ message: x, signed, agents, onHear }: { message: WhatsAppMessage; signed: boolean; agents: readonly Agent[]; onHear: (id: string) => Promise<unknown> }) {
   const ours = x.from !== "contact"
   const Kind = x.kind === "text" ? undefined : (NOT_TEXT[x.kind] ?? FileIcon)
+  const voice = x.kind === "voice" || x.kind === "audio"
   const wrong = x.state === "failed" || x.state === "unconfirmed"
   return (
     <div className={cx("flex max-w-[78%] flex-col gap-1 phone:max-w-[88%]", ours ? "items-end self-end" : "items-start self-start")}>
@@ -66,9 +85,10 @@ export function Bubble({ message: x, signed, agents }: { message: WhatsAppMessag
           <span className="flex items-center gap-2 text-fg-secondary">
             <Kind size={16} aria-hidden className="flex-none text-fg-muted" />
             {m(x.kind as Exclude<WhatsAppMessage["kind"], "text">)}
-            {!ours && <span className="text-small text-fg-dim">{m("onThePhone")}</span>}
+            {voice && x.text ? <span className="text-small text-fg-dim">{m("heard")}</span> : !ours && x.hearing !== "now" && <span className="text-small text-fg-dim">{m("onThePhone")}</span>}
           </span>
         )}
+        {voice && !x.text && <Hear message={x} onHear={onHear} />}
         {x.text && <span className="whitespace-pre-wrap wrap-anywhere">{x.text}</span>}
         {/* Beside the last word where there is room, under it where there isn't. */}
         <span className="float-right mt-1 ml-3 flex items-center gap-1 text-label leading-label text-fg-dim tabular-nums">{formatTime(x.at, x.at)}<Ticks state={x.state} /></span>

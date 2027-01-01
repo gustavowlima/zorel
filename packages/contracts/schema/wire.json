@@ -14838,6 +14838,20 @@
             "failed",
             "unconfirmed"
           ]
+        },
+        "hearing": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "now",
+                "failed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -14848,7 +14862,8 @@
         "kind",
         "text",
         "at",
-        "state"
+        "state",
+        "hearing"
       ],
       "additionalProperties": true
     },
@@ -15078,6 +15093,9 @@
         "text"
       ],
       "additionalProperties": true
+    },
+    "WhatsappHearSuccess": {
+      "type": "null"
     },
     "WhatsappSeenSuccess": {
       "type": "null"

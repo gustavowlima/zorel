@@ -2,11 +2,10 @@
 import { Effect } from "effect"
 import type { Repository } from "#server/db"
 import type { Incoming } from "./protocol"
+import { TEXT_MAX } from "./rules"
 
 /** Something happened in a conversation an agent has: the contact wrote, the person did from their phone, or the person gave it back to the agent. `person` also: they took it over in Zorel. */
 export interface Arrival { readonly conversationId: string; readonly from: "contact" | "person" | "resumed" }
-
-const TEXT_MAX = 10_000 // WhatsApp allows 65,536; past this it is no conversation
 
 export const receive = (store: Repository, numberId: string, e: Incoming): Effect.Effect<Arrival | undefined> =>
   Effect.gen(function* () {

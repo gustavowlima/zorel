@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -38,6 +39,8 @@ type session struct {
 	mu     sync.Mutex // connecting, signing out and dropping a connection never overlap
 	device *store.Device
 	client *whatsmeow.Client // nil: nobody asked to connect, or it ended for good
+
+	recordings recordings
 }
 
 func openSession(path string, out *writer) (*session, error) {
@@ -145,6 +148,15 @@ func (s *session) call(method string, params json.RawMessage) (any, error) {
 			return nil, badRequest
 		}
 		return nil, s.typing(to, p.On)
+	case "audio":
+		var p struct {
+			Chat string `json:"chat"`
+			ID   string `json:"id"`
+		}
+		if !read(params, &p) || p.Chat == "" || p.ID == "" {
+			return nil, badRequest
+		}
+		return s.audio(p.Chat, p.ID)
 	case "contacts":
 		return s.contacts()
 	}
@@ -179,6 +191,7 @@ func (s *session) connect(link bool) error {
 	client.SynchronousAck = true
 	// The address book arrives in pieces after linking, often later than the conversations it names.
 	client.EmitAppStateEventsOnFullSync = true
+	client.SetMediaHTTPClient(&http.Client{Transport: limiter{http.DefaultTransport.(*http.Transport).Clone()}})
 	client.AddEventHandler(func(evt any) { s.handle(client, evt) })
 
 	var codes <-chan whatsmeow.QRChannelItem
@@ -349,6 +362,7 @@ func (s *session) handle(client *whatsmeow.Client, evt any) {
 	switch evt := evt.(type) {
 	case *events.Message:
 		if m, ok := readMessage(evt, d); ok {
+			s.recordings.keep(m, evt)
 			s.out.event("message", m)
 		}
 	case *events.Receipt:

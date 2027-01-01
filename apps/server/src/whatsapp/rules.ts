@@ -8,12 +8,14 @@ export const PACE = {
   gapMs: [4_000, 9_000] as readonly [number, number], // between two messages of a number, at random
   typingMs: (text: string) => Math.min(6_000, Math.max(1_500, 1_000 + text.length * 45)),
   busyMs: 3_000, // looking again whether the agent is free
+  hearMs: 6 * 60_000, // to fetch and transcribe a voice message (100 s take about 20 on a modest machine); the agent waits for it
   tellMs: 250, // what changed goes to the person's screens together
   restartMs: 1_000, // after the program dies; it doubles, up to:
   restartMaxMs: 5 * 60_000
 }
 /** An older message doesn't call the agent: after a day offline it would answer yesterday's. It still reads it with the next one. */
 export const FRESH_MS = 10 * 60_000
+export const TEXT_MAX = 10_000 // WhatsApp allows 65,536; past this it is no conversation
 export const MESSAGE_MAX = 2_000 // what the approval card shows whole
 /** The tools that reach nothing outside the conversation. */
 export const INSIDE = ["zorel_whatsapp_chats", "zorel_whatsapp_read", "zorel_whatsapp_send", "zorel_read_skill", "zorel_pass"]
@@ -26,6 +28,9 @@ export type Refusal = "taken" | "paused" | "messages" | "contacts" | "offline" |
 /** Today's count: yesterday's starts over. */
 export const countOn = (number: Pick<WhatsAppNumberRow, "day" | "messagesToday" | "contactsToday">, day: string) =>
   number.day === day ? { day, messagesToday: number.messagesToday, contactsToday: number.contactsToday } : { day, messagesToday: 0, contactsToday: 0 }
+
+/** What can be turned into words. */
+export const isVoice = (m: Pick<WhatsAppMessageRow, "kind">) => m.kind === "voice" || m.kind === "audio"
 
 export const isPaused = (c: Pick<WhatsAppConversationRow, "pausedUntil">, now: number) => (c.pausedUntil ?? 0) > now
 
