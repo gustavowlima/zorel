@@ -1,9 +1,9 @@
 import { expect, test } from "vitest"
-import { CATALOG, GOOGLE_ID } from "./connectors"
+import { CATALOG, OWN } from "./connectors"
 import { INFO } from "./connector-info"
 
 test("every catalog connector has its page text in both languages, three prompts each, and an https site", () => {
-  for (const c of [...CATALOG, { id: GOOGLE_ID }]) {
+  for (const c of [...CATALOG, ...[...OWN].map((id) => ({ id }))]) {
     const i = INFO[c.id]
     expect(i, c.id).toBeDefined()
     expect(i!.developer, c.id).not.toBe("")
@@ -13,7 +13,7 @@ test("every catalog connector has its page text in both languages, three prompts
       expect(new Set(i!.prompts[lang]).size, `${c.id} ${lang}`).toBe(3)
     }
   }
-  expect(Object.keys(INFO).sort()).toEqual([...CATALOG.map((c) => c.id), GOOGLE_ID].sort())
+  expect(Object.keys(INFO).sort()).toEqual([...CATALOG.map((c) => c.id), ...OWN].sort())
 })
 
 test("a listing holds no secret: no token-looking value in any text", () => {

@@ -1,5 +1,5 @@
-// Settings › Channels › WhatsApp (spec 065): the linked numbers, each with its state, its limits and the way out; and linking one, by the
-// QR code the phone scans. For owners and admins: for anyone else the server refuses the list, and the group isn't there.
+// WhatsApp among the connectors (spec 065): the linked numbers, each with its state, its limits and the way out; and linking one, by the
+// QR code the phone scans. For owners and admins: for anyone else the server refuses the list, and it isn't offered.
 import type { WhatsAppNumber, WhatsAppProblem } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Check, Clock, Headset, More, Warning } from "@zorel/icons"
@@ -12,11 +12,13 @@ import { defineMessages } from "../../../state/messages"
 import { useResource } from "../../../state/resource"
 import { phoneText } from "../../desk/rules"
 import { QrTile } from "./phone"
+import { WHATSAPP } from "./rules/connectors"
+import type { OwnConnector } from "./telegram"
 import { Status, useConfirm } from "./ui"
 
 const m = defineMessages({
   en: {
-    intro: "Your agents answer the conversations you give them. The others stay only on your phone.", link: "Link a number", noneTitle: "No number linked", noneHint: "You scan a QR code with the phone, as in WhatsApp Web.",
+    intro: "Your agents answer the conversations you give them. The others stay only on your phone.", link: "Link a number", linkHint: "You scan a QR code with the phone, as in WhatsApp Web.",
     missing: "This Zorel came without the WhatsApp program, so numbers can't be linked here yet.", connected: "Connected", connecting: "Connecting", linking: "Waiting for the phone", stopped: "Disconnected",
     today: "{sent} of {max} messages today", again: "Link again", limits: "Limits", open: "Open the conversations", remove: "Unlink", failed: "It didn't work. Try again.",
     warnTitle: "Before you link", warnBody: "WhatsApp doesn't support this kind of connection and can block a number for it. Use a number that isn't your personal one. Zorel sends slowly, with daily limits, and never in bulk.",
@@ -27,7 +29,7 @@ const m = defineMessages({
     connect_failed: "WhatsApp refused the connection.", qr_timeout: "Nobody scanned the code in time.", pair_failed: "The phone didn't finish linking.", passkey_needed: "The phone asks for a passkey, which this link doesn't support.", taken: "This phone is already linked here.", crashed: "The WhatsApp program stopped."
   },
   "pt-BR": {
-    intro: "Seus agentes atendem as conversas que você entregar a eles. As outras ficam só no seu celular.", link: "Conectar número", noneTitle: "Nenhum número conectado", noneHint: "Você lê um QR code com o celular, como no WhatsApp Web.",
+    intro: "Seus agentes atendem as conversas que você entregar a eles. As outras ficam só no seu celular.", link: "Conectar número", linkHint: "Você lê um QR code com o celular, como no WhatsApp Web.",
     missing: "Este Zorel veio sem o programa do WhatsApp, então ainda não dá para conectar números aqui.", connected: "Conectado", connecting: "Conectando", linking: "Esperando o celular", stopped: "Desconectado",
     today: "{sent} de {max} mensagens hoje", again: "Conectar de novo", limits: "Limites", open: "Abrir as conversas", remove: "Desconectar", failed: "Não deu certo. Tente de novo.",
     warnTitle: "Antes de conectar", warnBody: "O WhatsApp não oferece suporte a esse tipo de conexão e pode bloquear o número. Use um que não seja o seu pessoal. O Zorel envia devagar, com limites por dia, e nunca em massa.",
@@ -46,50 +48,59 @@ function State({ number: n }: { number: WhatsAppNumber }) {
   return <Status tone="wait" icon={<Clock size={14} aria-hidden />}>{m(n.state)}</Status>
 }
 
-export function WhatsAppGroup() {
+export function useWhatsApp(): OwnConnector {
   const { state, reload } = useResource(engine.whatsapp.overview, ["whatsapp"], "whatsapp")
   const navigate = useNavigate()
   const [ask, confirm] = useConfirm()
   /** The dialog open: a new number (null until it has an id), one being linked again, or a number's limits. */
   const [dialog, setDialog] = useState<{ kind: "link"; id: string | null } | { kind: "limits"; id: string }>()
   const [note, setNote] = useState<string>()
-  if (state.kind !== "ready") return null
-  const { available, numbers } = state.data
+  const { available, numbers } = state.kind === "ready" ? state.data : { available: false, numbers: [] }
   const failed = (e: unknown) => (console.warn("whatsapp", e), setNote(m("failed")))
   const again = (id: string) => engine.whatsapp.linkAgain(id).then(() => (setNote(undefined), reload(), setDialog({ kind: "link", id })), failed)
   const remove = (n: WhatsAppNumber) =>
     ask({ title: m("removeTitle", { name: n.name }), body: m("removeBody"), action: m("remove"), onConfirm: () => void engine.whatsapp.removeNumber(n.id).then(({ told }) => (setNote(told ? undefined : m("untold")), reload()), failed) })
   const onDialog = dialog && numbers.find((n) => n.id === dialog.id)
-  return (
-    <SettingsGroup title="WhatsApp" hint={m("intro")}>
-      {numbers.map((n) => (
+  return {
+    offered: state.kind === "loading" ? undefined : available || numbers.length > 0,
+    connected: numbers.length > 0,
+    connect: () => setDialog({ kind: "link", id: null }),
+    group: numbers.length > 0 && (
+      <SettingsGroup title={WHATSAPP.name} hint={m("intro")}>
+        {numbers.map((n) => (
+          <SettingRow
+            key={n.id}
+            title={n.name}
+            hint={[n.phone && phoneText(n.phone), n.problem ? why(n.problem) : n.state === "connected" && m("today", { sent: n.messagesToday, max: n.dailyMessages })].filter(Boolean).join(" · ")}
+            control={
+              <>
+                <State number={n} />
+                {n.state === "stopped" && available && <Button size="sm" onPress={() => void again(n.id)}>{m("again")}</Button>}
+                <Menu
+                  trigger={<IconButton icon={More} label={`${t("common.more")}: ${n.name}`} />}
+                  items={[...(n.phone ? [{ id: "open", label: m("open") }] : []), { id: "limits", label: m("limits") }, { type: "separator" as const }, { id: "remove", label: m("remove"), danger: true }]}
+                  onAction={(id) => (id === "open" ? navigate(paths.desk()) : id === "limits" ? setDialog({ kind: "limits", id: n.id }) : remove(n))}
+                />
+              </>
+            }
+          />
+        ))}
         <SettingRow
-          key={n.id}
-          title={n.name}
-          hint={[n.phone && phoneText(n.phone), n.problem ? why(n.problem) : n.state === "connected" && m("today", { sent: n.messagesToday, max: n.dailyMessages })].filter(Boolean).join(" · ")}
-          control={
-            <>
-              <State number={n} />
-              {n.state === "stopped" && available && <Button size="sm" onPress={() => void again(n.id)}>{m("again")}</Button>}
-              <Menu
-                trigger={<IconButton icon={More} label={`${t("common.more")}: ${n.name}`} />}
-                items={[...(n.phone ? [{ id: "open", label: m("open") }] : []), { id: "limits", label: m("limits") }, { type: "separator" as const }, { id: "remove", label: m("remove"), danger: true }]}
-                onAction={(id) => (id === "open" ? navigate(paths.desk()) : id === "limits" ? setDialog({ kind: "limits", id: n.id }) : remove(n))}
-              />
-            </>
-          }
+          title={m("link")}
+          hint={m(available ? "linkHint" : "missing")}
+          control={<Button size="sm" isDisabled={!available} onPress={() => setDialog({ kind: "link", id: null })}>{m("link")}</Button>}
         />
-      ))}
-      <SettingRow
-        {...(numbers.length === 0 ? { title: m("noneTitle"), hint: m(available ? "noneHint" : "missing") } : { title: m("link"), hint: m(available ? "noneHint" : "missing") })}
-        control={<Button size="sm" variant={numbers.length === 0 ? "primary" : "secondary"} isDisabled={!available} onPress={() => setDialog({ kind: "link", id: null })}>{m("link")}</Button>}
-      />
-      {note && <Note tone="danger">{note}</Note>}
-      {dialog?.kind === "link" && <LinkDialog number={onDialog} onMade={(id) => (setDialog({ kind: "link", id }), reload())} onAgain={again} onClose={() => setDialog(undefined)} onChoose={() => navigate(paths.desk())} />}
-      {dialog?.kind === "limits" && onDialog && <LimitsDialog number={onDialog} onClose={() => setDialog(undefined)} onSaved={() => (setDialog(undefined), reload())} />}
-      {confirm}
-    </SettingsGroup>
-  )
+      </SettingsGroup>
+    ),
+    overlays: (
+      <>
+        {note && <Note tone="danger">{note}</Note>}
+        {dialog?.kind === "link" && <LinkDialog number={onDialog} onMade={(id) => (setDialog({ kind: "link", id }), reload())} onAgain={again} onClose={() => setDialog(undefined)} onChoose={() => navigate(paths.desk())} />}
+        {dialog?.kind === "limits" && onDialog && <LimitsDialog number={onDialog} onClose={() => setDialog(undefined)} onSaved={() => (setDialog(undefined), reload())} />}
+        {confirm}
+      </>
+    )
+  }
 }
 
 /** Name and warning, then the code, then what comes next. The number itself says where it is. */

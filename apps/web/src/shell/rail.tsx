@@ -15,7 +15,7 @@ import { rowStyles } from "./row-styles"
 import { ServerUpdateCard } from "./server-update"
 import { useShortcutLabel } from "./shortcuts"
 import type { PauseState } from "./sidebar-foot"
-import { ownChats, useShell } from "./store"
+import { hasDesk, ownChats, useShell } from "./store"
 import { useNavTree } from "./use-nav-tree"
 import { useReorder } from "./use-reorder"
 import { UsagePreview } from "./usage-preview"
@@ -69,7 +69,7 @@ export function Rail({ pause, lists }: RailProps) {
     navigate(chat ? paths.chat(chat) : p.path === "" || p.id === "nav-chats" ? paths.home() : `/${p.path}`)
   }
 
-  const own = OWN.filter((p) => !p.needs || desk.numbers.length > 0)
+  const own = OWN.filter((p) => !p.needs || hasDesk(desk))
   const all = reorder.display("places", mergePlaces(prefs.places, own.map((p) => p.id))).flatMap((id) => own.filter((p) => p.id === id)).map((p): Place => (p.id === PAUSE.id && pause.paused ? { ...p, label: "pause.resume", icon: Play } : p))
   const shown = all.filter((p) => !prefs.hidden.includes(p.id))
   const hidden = all.filter((p) => prefs.hidden.includes(p.id))

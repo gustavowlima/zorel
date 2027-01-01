@@ -3,27 +3,28 @@
 // prompts to try, how it connects, who makes it), built from the settings parts of @zorel/ui.
 import { locale, t } from "@zorel/i18n"
 import { BackButton, Button, Dialog, DialogHeader, EmptyState, IconButton, Pill, SearchField, Segmented, SettingRow, SettingsGroup, cx } from "@zorel/ui"
-import { Chart, Check, Code, Copy, ExternalLink, Grid2x2, Link, ListCheck, Pencil, Plus, Warning, type ZIcon } from "@zorel/icons"
+import { Chart, Check, Code, CommentIcon, Copy, ExternalLink, Grid2x2, Link, ListCheck, Pencil, Plus, Warning, type ZIcon } from "@zorel/icons"
 import { type ReactNode, useState } from "react"
 import { CATALOG_DIALOG, CATALOG_X, Catalog, CatalogCard, CatalogGroup } from "../../../components/catalog"
 import { m } from "./connector-messages"
 import { Mark } from "./connector-dialogs"
 import { INFO } from "./rules/connector-info"
-import { byCategory, CATEGORIES, CATEGORY, GOOGLE_ID, marketplaceList, type CatalogEntry, type Category } from "./rules/connectors"
+import { byCategory, CATEGORIES, CATEGORY, GOOGLE_ID, marketplaceList, OWN, TELEGRAM, WHATSAPP, type CatalogEntry, type Category } from "./rules/connectors"
 import { shell } from "./shell"
 
-export const about = (id: string) => (id === GOOGLE_ID ? m("googleAbout") : t(`connectors.about.${id}` as never))
-const ICON: Record<Category, ZIcon> = { dev: Code, work: ListCheck, design: Pencil, business: Chart }
+const OWN_ABOUT: Record<string, () => string> = { [GOOGLE_ID]: () => m("googleAbout"), [WHATSAPP.id]: () => m("whatsappAbout"), [TELEGRAM.id]: () => m("telegramAbout") }
+export const about = (id: string) => OWN_ABOUT[id]?.() ?? t(`connectors.about.${id}` as never)
+const ICON: Record<Category, ZIcon> = { talk: CommentIcon, dev: Code, work: ListCheck, design: Pencil, business: Chart }
 const categoryOf = (c: CatalogEntry): Category => CATEGORY[c.id] ?? "work"
 
 const isLocal = (c: CatalogEntry) => c.command !== "" || c.url.startsWith("http://127.0.0.1")
 /** How a connector gets in, as one short phrase on its row. */
-const accessOf = (c: CatalogEntry) => (isLocal(c) ? m("local") : c.auth === "token" ? m("key") : c.auth === "none" ? m("open") : m("signIn"))
+const accessOf = (c: CatalogEntry) => (c.id === WHATSAPP.id ? m("scanCode") : isLocal(c) ? m("local") : c.auth === "token" ? m("key") : c.auth === "none" ? m("open") : m("signIn"))
 /** The same, said in full on its page. */
-const connectionOf = (c: CatalogEntry) => (c.command !== "" ? m("viaLocal") : c.url.startsWith("http://127.0.0.1") ? m("viaApp", { name: c.name }) : c.auth === "token" ? m("viaKey", { name: c.name }) : c.auth === "none" ? m("viaNothing") : m("viaAccount", { name: c.name }))
+const connectionOf = (c: CatalogEntry) => (c.id === WHATSAPP.id ? m("viaPhone") : c.command !== "" ? m("viaLocal") : c.url.startsWith("http://127.0.0.1") ? m("viaApp", { name: c.name }) : c.auth === "token" ? m("viaKey", { name: c.name }) : c.auth === "none" ? m("viaNothing") : m("viaAccount", { name: c.name }))
 
 /** The address that opens this connector's page (the settings page reads `app`). */
-export const linkTo = (id: string) => `${window.location.origin}/settings/connectors?app=${encodeURIComponent(id)}`
+export const linkTo = (id: string) => `${window.location.origin}/#/settings/connectors?app=${encodeURIComponent(id)}`
 
 /** Copies a text and says so for a moment: the one place that does, for a prompt or a link. */
 function useCopied(text: string) {
@@ -32,8 +33,8 @@ function useCopied(text: string) {
   return { copied, copy }
 }
 
-/** Whether it takes one more account once connected: one that needs no sign-in has none to tell apart, and the calendar has one. */
-const takesMore = (c: CatalogEntry) => c.auth !== "none" && c.id !== GOOGLE_ID
+/** Whether it takes one more account once connected: one that needs no sign-in has none to tell apart, and Zorel's own are kept on the page behind. */
+const takesMore = (c: CatalogEntry) => c.auth !== "none" && !OWN.has(c.id)
 /** Where a service of the store stands: untouched, connected, or its sign-in was never finished. */
 type Standing = "none" | "connected" | "unfinished"
 const STANDING: Record<Standing, (c: CatalogEntry) => ReactNode> = {

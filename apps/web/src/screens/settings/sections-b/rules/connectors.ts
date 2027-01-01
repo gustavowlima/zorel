@@ -51,11 +51,12 @@ export const CATALOG: readonly CatalogEntry[] = [
   { id: "playwright", name: "Playwright", url: "", command: "npx -y @playwright/mcp@latest", auth: "none" }
 ]
 
-export type Category = "dev" | "work" | "design" | "business"
-export const CATEGORIES: readonly Category[] = ["dev", "work", "design", "business"]
+export type Category = "talk" | "dev" | "work" | "design" | "business"
+export const CATEGORIES: readonly Category[] = ["talk", "dev", "work", "design", "business"]
 
 /** Each catalog entry's category (a lookup, so a new connector is one line here). */
 export const CATEGORY: Record<string, Category> = {
+  whatsapp: "talk", telegram: "talk",
   "google-calendar": "work",
   github: "dev", sentry: "dev", vercel: "dev", supabase: "dev", context7: "dev", playwright: "dev", huggingface: "dev",
   notion: "work", linear: "work", atlassian: "work", todoist: "work", clickup: "work", monday: "work", airtable: "work", gamma: "work",
@@ -232,3 +233,8 @@ export function byCategory(entries: readonly CatalogEntry[]): { category: Catego
  * connector, and connecting it runs that sign-in. `name` is the one the person reads. */
 export const GOOGLE_ID = "google-calendar"
 export const googleEntry = (name: string): CatalogEntry => ({ id: GOOGLE_ID, name, url: "", command: "", auth: "oauth" })
+/** Nor are these: Zorel talks to them itself, so that people reach the agents there. */
+export const WHATSAPP: CatalogEntry = { id: "whatsapp", name: "WhatsApp", url: "", command: "", auth: "none" }
+export const TELEGRAM: CatalogEntry = { id: "telegram", name: "Telegram", url: "", command: "", auth: "token", tokenUrl: "https://t.me/BotFather" }
+/** The ones Zorel runs itself: one connection each, made and kept in its own way. */
+export const OWN: ReadonlySet<string> = new Set([GOOGLE_ID, WHATSAPP.id, TELEGRAM.id])

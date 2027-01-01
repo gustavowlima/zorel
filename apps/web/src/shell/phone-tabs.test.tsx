@@ -48,3 +48,13 @@ test("Chats lists every chat with its actions in sight; inside one there are no 
   expect(screen.getByTestId("where").textContent).toBe("/chat/c3")
   expect(screen.queryByRole("navigation")).toBeNull()
 })
+
+test("customer chats show where a number can be linked, even with none yet", () => {
+  const more = (available: boolean) =>
+    render(<Shell data={{ desk: { asked: true, available, numbers: [], conversationOf: new Map() } }} at="/more"><PhoneMore /></Shell>)
+  more(false)
+  expect(screen.queryByRole("button", { name: "Customer chats" })).toBeNull()
+  cleanup()
+  more(true)
+  expect(screen.getByRole("button", { name: "Customer chats" })).toBeTruthy()
+})

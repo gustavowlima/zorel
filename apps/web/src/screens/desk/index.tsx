@@ -31,7 +31,7 @@ export default function DeskScreen() {
     return (
       <Page className="min-h-full">
         <TopBar title={t("nav.desk")} />
-        {desk.asked && <EmptyState scene="chat" className="my-auto" title={m("noNumberTitle")} hint={m("noNumberHint")} action={<Button variant="primary" size="sm" onPress={() => navigate(paths.channels)}>{m("connect")}</Button>} />}
+        {desk.asked && <EmptyState scene="chat" className="my-auto" title={m("noNumberTitle")} hint={m("noNumberHint")} action={<Button variant="primary" size="sm" onPress={() => navigate(paths.connect("whatsapp"))}>{m("connect")}</Button>} />}
       </Page>
     )
   }
