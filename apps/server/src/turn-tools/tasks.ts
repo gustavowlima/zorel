@@ -164,8 +164,10 @@ const notYet = Effect.fnUntraced(function* (ctx: TurnToolCtx, goal: Task, parts:
   if (working) return `${nameOf(team.find((a) => a.id === working.agentId))} is still working on "${working.title}". Its result comes back here: close the goal then.`
   const made = parts.filter((t) => t.kind !== "review" && t.agentId !== goal.agentId && t.closed !== "dropped" && (t.taskChatId !== null || t.outcome !== null || t.closed !== null))
   const makers = new Set(made.map((t) => t.agentId))
+  // Work sent back by a mention is a new task here, as a mention has no `continues`: a teammate's mentions are one part.
+  const several = new Set(made.map((t) => (t.taskChatId ? t.id : t.agentId))).size > 1
   const [last] = (yield* store.reviewsAsked(chat.id, goal.agentId)).filter((t) => t.createdAt >= goal.createdAt)
-  const needed = made.length > 1 && (makers.size > 1 || team.some((a) => a.id !== goal.agentId && !makers.has(a.id)))
+  const needed = several && (makers.size > 1 || team.some((a) => a.id !== goal.agentId && !makers.has(a.id)))
   if (last ? last.verdict !== "approved" : needed)
     return `${last ? "The last review didn't approve it" : "This goal had several parts and no teammate reviewed the result"}. Ask for a review of the whole (zorel_request_review), then close it. If no more rounds are left, set the goal to waiting and tell the user what is still open: they can close it in Tasks.`
   const now = last?.tree ? yield* filesNow(ctx) : null

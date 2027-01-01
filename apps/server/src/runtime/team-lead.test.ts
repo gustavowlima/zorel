@@ -388,6 +388,32 @@ test("a goal waits for the parts still at work, and for a new review when files 
   }))
 })
 
+for (const [how, closes] of [["a mention", true], ["a new task", false]] as const)
+  test(`the same teammate asked twice by ${how}: the goal ${closes ? "closes, it is one part sent back" : "has two parts, and waits for a review"}`, () => {
+    let goal = ""
+    let turns = 0
+    let close = ""
+    const engine = scripted(async (t) => {
+      if (!t.system.includes(LEAD_RULE)) return "Status: done. Result: the titles."
+      turns++
+      if (turns === 1) {
+        goal = idOf(await t.call("zorel_task", { action: "create", title: "Five titles", done_when: ["Five of them"] }))
+        await t.call("zorel_task", { action: "check", task: goal, item: 1, proof: "counted them" })
+      }
+      if (turns > 2) return ((close ||= await t.call("zorel_task", { action: "close", task: goal })), "ready")
+      const task = turns === 1 ? "Write five titles" : "Two are missing: write them"
+      if (closes) return `@ana ${task}`
+      await t.call("zorel_start_task", { agent: "@ana", task })
+      return "asked"
+    })
+    return runWith(engine, Effect.gen(function* () {
+      const { say } = yield* team(["Lead", "Ana", "Bob"])
+      yield* say("We need five titles")
+      yield* until(() => Effect.succeed(close !== ""))
+      expect(close).toContain(closes ? '"closed":"done"' : "several parts")
+    }))
+  })
+
 test("a card nobody answers doesn't hold the team: the lead goes on without that part, and hears when it comes back", () => {
   const keep = HELD.ms
   HELD.ms = 60
