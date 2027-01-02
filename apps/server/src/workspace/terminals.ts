@@ -38,7 +38,8 @@ export class Ring {
   push(chunk: Uint8Array) {
     this.chunks.push(chunk)
     this.bytes += chunk.length
-    while (this.bytes > this.max && this.chunks.length > 1) this.bytes -= this.chunks.shift()!.length
+    // Only what the rest makes up for: a small chunk after a huge one must not take the whole tail with it.
+    while (this.bytes - this.chunks[0]!.length >= this.max) this.bytes -= this.chunks.shift()!.length
   }
   read(): Uint8Array {
     const out = new Uint8Array(this.bytes)

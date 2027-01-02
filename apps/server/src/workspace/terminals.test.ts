@@ -22,6 +22,13 @@ test("parseFrame: kill", () => {
   expect(parseFrame(`{"t":"k"}`)).toEqual({ t: "k" })
 })
 
+test("Ring: a few last bytes after a chunk bigger than it all don't take the tail with them", () => {
+  const ring = new Ring(4)
+  ring.push(Buffer.from("abcdefgh"))
+  ring.push(Buffer.from("i"))
+  expect(Buffer.from(ring.read()).toString()).toBe("fghi")
+})
+
 test("Ring keeps the last bytes in order", () => {
   const r = new Ring(8)
   const enc = (s: string) => new TextEncoder().encode(s)

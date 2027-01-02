@@ -30,7 +30,8 @@ The lead is a chat's first member. It leads any kind of work: code, content, res
    of done with an item unproven is recorded as `partial`, and the asker reads which. Items are added later, never removed. A
    task's answer without its `Status:` line is taken as a word along the way: its agent gets one more turn to hand the result in.
 9. **Closing a goal** (`turn-tools/tasks.ts` `notYet`): every item has its proof; no part it waits for is at work; when two or more
-   parts were handed out and someone other than their only maker is there to look, the last review since the goal is `approved`;
+   parts were handed out and someone other than their only maker is there to look, the last review since the goal is `approved`
+   (work sent back counts once: with `continues`, or by mentioning the same teammate again);
    and no file of the project changed since that review was asked (`tasks.tree`, a checkpoint). A review asked but not approved
    holds it too. The goal's parts then close with it (`blocked` and never begun as dropped). With another goal of the same agent
    open in the chat, this waits for the last one, as parts are tied to a goal by time alone. The person can always close it in Tasks.
