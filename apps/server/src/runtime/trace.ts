@@ -4,6 +4,7 @@
 import { type Trace, type TraceRow, type TraceWhy, PASS_TOOL_NAME, type WorkStep } from "@zorel/contracts"
 import type { TurnRow } from "#server/db"
 import type { modelCalls } from "#server/schema"
+import type { Team } from "./trace-team"
 
 type CallRow = typeof modelCalls.$inferSelect
 type Row = TraceRow
@@ -43,8 +44,8 @@ function rowsOf(t: TurnRow, calls: ReadonlyArray<CallRow>, steps: ReadonlyArray<
   return [...fromSwitches, ...fromCalls, ...fromSteps].sort((a, b) => a.startedAt - b.startedAt)
 }
 
-// rows: the trace's turns (the round, or the one turn); at: now, where what still runs ends.
-export function buildTrace(turnId: string, rows: ReadonlyArray<TurnRow>, calls: ReadonlyArray<CallRow>, steps: ReadonlyArray<WorkStep>, at: number): Trace {
+// rows: the trace's turns (the team's, the round's, or the one turn); at: now, where what still runs ends.
+export function buildTrace(turnId: string, rows: ReadonlyArray<TurnRow>, calls: ReadonlyArray<CallRow>, steps: ReadonlyArray<WorkStep>, at: number, team?: Team): Trace {
   const sorted = [...rows].sort((a, b) => (a.startedAt ?? a.createdAt) - (b.startedAt ?? b.createdAt))
   const lines = new Map(sorted.map((t) => [t.id, rowsOf(t, calls.filter((c) => c.turnId === t.id), steps.filter((s) => s.turnId === t.id), at)]))
   const all = [...lines.values()].flat()
@@ -59,6 +60,7 @@ export function buildTrace(turnId: string, rows: ReadonlyArray<TurnRow>, calls: 
     at,
     from,
     to,
+    ...(team && { parts: team.parts }),
     turns: sorted.map((t) => ({
       id: t.id,
       agentId: t.agentId,
@@ -66,12 +68,13 @@ export function buildTrace(turnId: string, rows: ReadonlyArray<TurnRow>, calls: 
       startedAt: t.startedAt,
       endedAt: t.endedAt,
       error: t.error,
-      askedBy: t.roundOf,
+      askedBy: t.roundOf ?? team?.askers.get(t.id)?.turnId ?? null,
       routeNote: t.routeNote,
       switches: t.switches,
       calls: lines.get(t.id)!.flatMap((r) => (r.call ? [r.call.data] : [])),
       steps: steps.filter((s) => s.turnId === t.id),
-      why: whyOf(t, sorted),
+      why: team?.askers.has(t.id) ? { kind: "asked" as const, agentId: team.askers.get(t.id)!.agentId } : whyOf(t, sorted),
+      ...(team?.later.has(t.id) && { goesOn: true }),
       rows: lines.get(t.id)!.map((r) => (r === longest && all.length > 1 ? { ...r, slowest: true } : r))
     })),
     durationMs: to - from,

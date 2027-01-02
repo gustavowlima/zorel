@@ -3,7 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } f
 import { ArtifactFoldersGroup } from "./artifact-folders"
 import { ArtifactsGroup } from "./artifacts"
 import { FlowGraph, TriggerConfig } from "./flow"
-import { AccountPatch, AdminsOnly, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, DiaryEntry, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, ServerVersion, UpdateWhen, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities"
+import { AccountPatch, AdminsOnly, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, DiaryEntry, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, ServerVersion, UpdateWhen, Short, StepTest, StorageCleanup, StorageReport, TaskCheck, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities"
 import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ImproveInstructionsInput, ImproveInstructionsOutput, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs"
 import { LIMITS } from "./limits"
 import { ProgramsGroup } from "./programs"
@@ -21,9 +21,6 @@ const idParam = { id: Id }
 // the open approvals, so it never goes stale. `projectId` and `chatTitle` come from the origin chat.
 export const TaskClosed = Schema.Literals(["done", "dropped"])
 export const TaskOutcome = Schema.Literals(["done", "partial", "blocked"])
-// Spec 058: one thing that must be true for the task to be done, and what shows that it is (null: not shown yet).
-export const TaskCheck = Schema.Struct({ text: Schema.String, proof: Schema.NullOr(Schema.String) })
-export type TaskCheck = typeof TaskCheck.Type
 export const Task = Schema.Struct({
   id: Id,
   chatId: Id, // the chat the task came from

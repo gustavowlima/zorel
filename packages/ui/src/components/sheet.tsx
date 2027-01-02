@@ -1,5 +1,5 @@
 // A menu on a phone: it rises from the bottom edge over a dimmed page; a tap outside, Escape or a drag down closes it.
-import { type ReactNode, useCallback, useContext, useSyncExternalStore } from "react"
+import { type ReactNode, useCallback, useContext, useRef, useSyncExternalStore } from "react"
 import { Modal, ModalOverlay, OverlayTriggerStateContext, Popover, type PopoverProps } from "react-aria-components"
 import { cx } from "../cx"
 
@@ -22,8 +22,10 @@ const sheetStyles = cx(
 
 /** The finger takes the sheet down: from the handle, or from content that is scrolled to its top. Touch events, because the browser
  *  cancels pointer events once it starts to pan, and only `preventDefault` here stops that. */
-function useDragDown(close: () => void) {
-  return useCallback((sheet: HTMLDivElement | null) => {
+export function useDragDown(close: () => void) {
+  const latest = useRef(close) // a new `close` while the finger is down must not start the drag over
+  latest.current = close
+  return useCallback((sheet: HTMLElement | null) => {
     if (!sheet) return
     let from: { x: number; y: number; time: number } | null = null
     let distance = 0
@@ -55,7 +57,7 @@ function useDragDown(close: () => void) {
       sheet.style.transition = ""
       const flick = distance / (event.timeStamp - from.time) > 0.5
       // Closed, it keeps its offset: the exit animation starts where the finger left it.
-      if (event.type === "touchend" && (flick || distance > sheet.offsetHeight / 4)) close()
+      if (event.type === "touchend" && (flick || distance > sheet.offsetHeight / 4)) latest.current()
       else sheet.style.translate = ""
       from = null
     }
@@ -69,12 +71,12 @@ function useDragDown(close: () => void) {
       sheet.removeEventListener("touchend", end)
       sheet.removeEventListener("touchcancel", end)
     }
-  }, [close])
+  }, [])
 }
 
 function Panel({ className, children }: { className?: string | undefined; children: ReactNode }) {
   const state = useContext(OverlayTriggerStateContext)
-  const drag = useDragDown(useCallback(() => state?.close(), [state]))
+  const drag = useDragDown(() => state?.close())
   return (
     <Modal ref={drag} className={cx(className, sheetStyles)}>
       <div className="flex flex-none touch-none justify-center py-2.5" aria-hidden>

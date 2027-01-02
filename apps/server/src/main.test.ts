@@ -333,10 +333,13 @@ test("channel: an @mention picks who answers; an agent hands off by mentioning a
   expect(turns.at(-2)!.messages.at(-1)).toMatchObject({ role: "user", text: "[Leo · teammate]\nfound the bug, @nico can you review?" })
   expect(turns.at(-1)!.messages.at(-1)!.text).toStartWith("[Nico · teammate]")
 
-  // Spec 035: Nico's trace is the round: Leo's turn that asked and Nico's answer in it, with each turn's model calls.
+  // Spec 035 and 066: Nico's trace is all the team did for the request: Leo's turn that asked, Nico's answer in it, and
+  // Leo going on with it, with each turn's model calls; two parts, Nico's under Leo's.
   const nicoTurn = dones(r.events)[1]!.turnId!
   const trace = await api((c) => c.chats.trace({ params: { id: nicoTurn } }))
-  expect(trace.turns.map((t) => [t.agentId, t.askedBy === null ? "asker" : "asked"])).toEqual([[leo.id, "asker"], [nico.id, "asked"]])
+  expect(trace.turns.map((t) => [t.agentId, t.askedBy === null ? "asker" : "asked"])).toEqual([[leo.id, "asker"], [nico.id, "asked"], [leo.id, "asker"]])
+  expect(trace.parts!.map((p) => [p.agentId, p.state, p.turnIds.length, p.parentId === null])).toEqual([[leo.id, "done", 2, true], [nico.id, "done", 1, false]])
+  expect(trace.parts!.reduce((n, p) => n + p.cost, 0)).toBeCloseTo(trace.cost)
   expect(trace.modelCalls).toBe(trace.turns.reduce((n, t) => n + t.calls.length, 0))
   expect(trace.durationMs).toBeGreaterThanOrEqual(0)
   // The answer in the round names the asker's turn, so clients put the round's replies together.

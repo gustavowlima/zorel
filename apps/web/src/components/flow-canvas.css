@@ -1,4 +1,4 @@
-/* The flow canvas's overrides of its library; the rest of Routines is utilities (parts.tsx). */
+/* The flow canvas's overrides of its library: both the step flow (routines) and the map (FlowMap). */
 .zr-flow .react-flow__node { background: transparent; border: 0; padding: 0; }
 .zr-flow .react-flow__handle { background: var(--color-text-muted); border-color: var(--color-bg-surface); }
 .zr-flow .react-flow__edge-path { stroke: var(--color-border-strong); }

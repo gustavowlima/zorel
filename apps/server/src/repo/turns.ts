@@ -1,9 +1,12 @@
-import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, or, sql } from "drizzle-orm"
+import type { Step } from "@zorel/contracts"
 import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { Effect } from "effect"
 import { modelCalls, chats, messages, tasks, turns } from "../schema"
 import { now, type RefKind, type Ref } from "./shared"
 import type { Core } from "./core"
+
+const TEAM_TURNS_MAX = 500
 
 // The request a turn works on (spec 062): in a task's own chat, always the task's.
 const requestOf = (chatId: string, given: string | null | undefined) => sql<string | null>`coalesce((select ${tasks.requestId} from ${tasks} where ${tasks.taskChatId} = ${chatId} limit 1), ${given ?? null})`
@@ -28,6 +31,11 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
     rows.length ? Effect.orDie(db.insert(modelCalls).values(rows.map((r) => ({ id: crypto.randomUUID(), ...r }))).pipe(Effect.asVoid)) : Effect.void,
   // A round's turns: the asker's and every teammate's that answered in it.
   roundTurns: (askerTurnId: string) => Effect.orDie(db.select().from(turns).where(or(eq(turns.id, askerTurnId), eq(turns.roundOf, askerTurnId)))),
+  // Spec 066: a request's turns in these chats, the newest TEAM_TURNS_MAX, oldest first; and what the agents said at their end.
+  turnsOfRequest: (requestId: string, chatIds: ReadonlyArray<string>) =>
+    Effect.orDie(db.select().from(turns).where(and(eq(turns.requestId, requestId), inArray(turns.chatId, [...chatIds]))).orderBy(desc(turns.createdAt)).limit(TEAM_TURNS_MAX).pipe(Effect.map((r) => r.reverse()))),
+  repliesOf: (chatIds: ReadonlyArray<string>, since: number) =>
+    Effect.orDie(db.select({ turnId: messages.turnId, text: messages.text, changes: messages.changes, steps: messages.steps }).from(messages).where(and(inArray(messages.chatId, [...chatIds]), gte(messages.at, since), isNotNull(messages.turnId), eq(messages.role, "assistant"))).orderBy(asc(messages.at)).pipe(Effect.map((rows) => rows.map((r) => ({ ...r, steps: JSON.parse(r.steps) as Step[] }))))),
   modelCallsOf: (turnIds: ReadonlyArray<string>) =>
     turnIds.length ? Effect.orDie(db.select().from(modelCalls).where(inArray(modelCalls.turnId, [...turnIds])).orderBy(asc(modelCalls.turnId), asc(modelCalls.seq))) : Effect.succeed([]),
   // ---------- the hand-off chain (runtime.ts chain) ----------

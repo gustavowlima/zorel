@@ -2,15 +2,20 @@
 // teammates an agent waits on (with their task), the requests whose card is out of sight, (the queue, Send now, Stop and the box are the composer's).
 import { formatTime, t } from "@zorel/i18n"
 import { Button, cx } from "@zorel/ui"
-import { ChevronRight, Clock } from "@zorel/icons"
+import { Branch, ChevronRight, Clock } from "@zorel/icons"
+import { useMemo } from "react"
 import { useShell } from "../../shell/store"
+import { stateOf } from "../tasks/rules"
+import type { Task } from "../tasks/types"
 import { useChatCtx } from "./chat-context"
 import { m } from "./messages"
 import { waitLabel } from "./model/labels"
+import { teamAtWork } from "./model/team"
 import { askedIn, foldedOf } from "./model/works"
 import { AnswerButton } from "./rows/answer-dialog"
 import { BARE } from "./rows/parts"
 import { Elapsed } from "./rows/work-card"
+import { m as map } from "./team-map/messages"
 import { TONE } from "./ui"
 
 const NOTICE = "flex items-center gap-3 rounded-card border border-border px-3 py-2 text-fg-secondary"
@@ -43,6 +48,24 @@ export function Waits() {
         </div>
       ))}
     </>
+  )
+}
+
+/** While more than one agent is on a request: the way to the map of who does what (spec 066). `tasks`: those of this chat's requests. */
+export function TeamButton({ tasks }: { tasks: readonly Task[] }) {
+  const { chat, actions } = useChatCtx()
+  const { approvals, statuses } = useShell()
+  const turn = useMemo(() => {
+    const now = Object.fromEntries(statuses)
+    const moving = tasks.filter((x) => x.taskChatId && ["needs", "working", "waiting"].includes(stateOf(x, approvals, now)))
+    return teamAtWork({ messages: chat.messages, lives: chat.lives, requests: new Set(moving.flatMap((x) => x.requestId ?? [])) })
+  }, [tasks, chat.messages, chat.lives, approvals, statuses])
+  if (!turn) return null
+  return (
+    <Button variant="ghost" size="sm" className="self-start px-2 text-small text-fg-muted" onPress={() => actions.openTrace(turn)}>
+      <Branch size={16} aria-hidden />
+      {map("seeTeam")}
+    </Button>
   )
 }
 

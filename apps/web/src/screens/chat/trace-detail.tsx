@@ -7,7 +7,8 @@ import { agentName, switchText } from "./model/labels"
 import type { TraceRow, TraceTurn } from "./types"
 
 /** Why a turn is in the trace, in words. */
-export function whyText({ why }: TraceTurn, name: (id: string | null) => string): string {
+export function whyText({ why, goesOn }: TraceTurn, name: (id: string | null) => string): string {
+  if (goesOn) return t("chat.trace.whyGoesOn")
   if (why.kind === "you") return t("chat.trace.whyYou")
   if (why.kind === "fallback") return t("chat.trace.whyLead")
   return why.kind === "router" ? t("chat.trace.whyRouter", { note: why.note }) : t("chat.trace.whyAsked", { name: name(why.agentId) })

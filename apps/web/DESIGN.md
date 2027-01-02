@@ -259,7 +259,7 @@ People are circles with initials (`PersonAvatar`), so people and agents never lo
   The context meter turns amber at 80%. What is sent during a turn waits in a queue tray.
 
 **Chat header**: one line: title, project, the plan (its step and count, opens the steps), then who answers, search, panel.
-**A trace** (what a reply did, over time) covers the window: the facts on top, bars on a time axis, the pressed step's detail beside them.
+**A trace** (what a reply did, over time) covers the window: the facts on top, bars on a time axis, the pressed step's detail beside them. When a team did the work it opens on **a map** (`screens/chat/team-map`): who leads on top, each part under who asked for it. A card has a face, a name, one line and a state, nothing else; the rest opens beside it (from below on a phone). Only the line of who works moves.
 
 **What a reply holds**: prose is 15px; h1/h2 16 semibold, h3 15 semibold, h4 and under 13. Everything that is not prose (table, code, drawing, task, A page an agent made runs under the reply in the same frame (title, Expand), at its own height between 120 and 720px; it brings its own look and is offered our colours by name.
 what it changed) uses `FRAME` (`rows/parts.tsx`): the whole column, one radius, one fill, 13px text, 36px head. Lines of facts (`FRAME_LINE`: changed files, the browser)

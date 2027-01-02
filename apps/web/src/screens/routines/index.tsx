@@ -8,7 +8,6 @@ import { Route, Routes } from "react-router"
 import { FlowEditorPage } from "./flow/flow-editor-page"
 import { RunTrace } from "./flow/run-trace"
 import { RoutinesHome } from "./routines-home"
-import "./routines.css"
 
 export default function Routines() {
   return (

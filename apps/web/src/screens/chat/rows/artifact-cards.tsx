@@ -3,7 +3,7 @@
 // read from the engine, so it follows later edits, and one in the trash or no longer shared with the person draws nothing.
 import { artifactsOf } from "@zorel/client"
 import { formatAge } from "@zorel/i18n"
-import { AgentFace, ArtifactCard, PersonAvatar } from "@zorel/ui"
+import { AgentFace, ArtifactCard, PersonAvatar, cx } from "@zorel/ui"
 import { shownOf } from "../../../artifacts/shared/shown-title"
 import { m } from "../../../artifacts/shell/messages"
 import { useWho } from "../../../artifacts/shell/use-who"
@@ -15,6 +15,7 @@ import { pagesRun } from "../../../components/viewers/page-frame"
 import { useChatCtx } from "../chat-context"
 import type { Message } from "../types"
 import { LivePage } from "./live-page"
+import { BARE } from "./parts"
 
 const SIZE = "w-full"
 
@@ -41,6 +42,21 @@ function OneCard({ id, find }: { id: string; find: ReturnType<typeof useWho>["fi
       preview={<Preview artifact={a} />}
       onOpen={() => ctx.actions.openArtifact(a.id)}
     />
+  )
+}
+
+/** The same as one quiet line: its kind, its title. */
+export function ArtifactLine({ id }: { id: string }) {
+  const { actions } = useChatCtx()
+  const { state } = useResource(() => engine.artifacts.get(id), ["artifacts"])
+  if (state.kind !== "ready" || state.data.trashedAt !== null) return null
+  const Icon = KIND_ICON[state.data.kind]
+  return (
+    <button type="button" className={cx(BARE, "flex min-h-(--control-h) w-full items-center gap-2.5 rounded-control bg-control px-3 text-body-sm hover:bg-bg-control-hover touch:min-h-11")} onClick={() => actions.openArtifact(id)}>
+      <Icon size={16} className="flex-none text-fg-muted" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{shownOf(state.data)}</span>
+      <span className="flex-none text-small text-fg-dim">{m(`kind.${state.data.kind}` as "kind.document")}</span>
+    </button>
   )
 }
 

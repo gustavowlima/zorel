@@ -392,6 +392,38 @@ test("a reply's Info names its steps and opens the trace the engine built, with 
   expect(await within(dialog).findByText("Read context.ts")).toBeTruthy()
   expect(within(dialog).getByText("You called")).toBeTruthy()
   expect(within(dialog).getByText("Slowest")).toBeTruthy()
+  expect(within(dialog).queryByRole("radio")).toBeNull() // one agent alone has no map
+})
+
+test("a reply a team made opens its map: who did each part, one part beside it, and the same team over time", async () => {
+  const part = { chatId: "c1", parentId: null, title: "", review: false, state: "done", turnIds: [], workedMs: 4000, cost: 0, inputTokens: 1, outputTokens: 1, checks: [], detail: null, result: null, changes: [], artifacts: [], error: null }
+  const turn = { state: "completed", startedAt: 1000, endedAt: 5000, error: null, askedBy: null, routeNote: null, switches: [], calls: [], steps: [], why: { kind: "you" }, rows: [] }
+  ctl.answers["/api/turns/turn-m1/trace"] = {
+    turnId: "turn-m1", at: 5000, from: 1000, to: 5000, durationMs: 4000, cost: 0, inputTokens: 2, outputTokens: 2, cachedTokens: 0, modelCalls: 2, toolCalls: 0, errors: 0,
+    turns: [{ ...turn, id: "turn-m1", agentId: "a1" }, { ...turn, id: "t2", agentId: "a2", why: { kind: "asked", agentId: "a1" } }],
+    parts: [
+      { ...part, id: "lead", agentId: "a1", turnIds: ["turn-m1"], title: "Launch", state: "partial" },
+      { ...part, id: "table", agentId: "a2", parentId: "lead", chatId: "t1", turnIds: ["t2"], title: "Price table", result: "Three prices", checks: [{ text: "All three are there", proof: "Read them twice" }] },
+      { ...part, id: "check", agentId: "a2", parentId: "lead", chatId: "c1", title: "Look it over", state: "queued", workedMs: 0 }
+    ]
+  }
+  await open()
+  await push(snapshot([message("m1")]))
+  fireEvent.click(await screen.findByRole("button", { name: "Details" }))
+  const dialog = within(await screen.findByRole("dialog"))
+  expect(await dialog.findByRole("heading", { name: "Launch" })).toBeTruthy()
+  const card = await dialog.findByRole("button", { name: /: Price table\. Done$/ }, { timeout: 15000 }) // the map comes in a file of its own
+  expect(dialog.getByRole("button", { name: /: Look it over\. In line$/ })).toBeTruthy()
+  expect(dialog.getByText(/^1 of 2/)).toBeTruthy() // who leads isn't counted
+  fireEvent.click(card)
+  expect(dialog.getByText("Three prices")).toBeTruthy()
+  expect(dialog.getByText("Read them twice")).toBeTruthy()
+  expect(dialog.getByRole("button", { name: "Open conversation" })).toBeTruthy()
+  expect(dialog.queryByRole("button", { name: "Stop" })).toBeNull() // it ended
+  expect(dialog.queryByRole("textbox")).toBeNull() // nothing is written to an agent from here
+  fireEvent.click(dialog.getByRole("radio", { name: "Time" }))
+  expect(await dialog.findByText("You called")).toBeTruthy()
+  expect(dialog.queryByRole("button", { name: /: Price table/ })).toBeNull()
 })
 
 test("Edit from here goes back to the message through the engine and drops it and what follows", async () => {

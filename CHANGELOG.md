@@ -95,6 +95,8 @@ section is also the release's notes on GitHub.
 
 ### Added
 
+- **See your team work on a request, as a map.** Who asked whom, who works now, who waits for you and what each one delivered: press an agent to see its part, and answer it right there.
+  Open it from "See the team at work" over the message box, or later from a reply's Details. Time, beside it, now shows the whole team too. It works on a phone, with your fingers.
 - **WhatsApp, with your agents answering.** Link a number in Settings › Connectors, or from “Customer chats”, and choose which conversations your agents answer; the others stay only on your
   phone. "Customer chats" lists every connection in one place: approve what an agent wants to send, tell it what to change, or answer yourself. Each message says
   who wrote it. Play voice messages right there, faster if you like, and read their transcript, made on Zorel's own computer with the same voice model as dictation; photos and files only say that they came. WhatsApp does not support this kind of connection and can block a number: use one that is not your personal one. The installers do not carry its program (`native/whatsapp`, under GPL-3.0) yet.
