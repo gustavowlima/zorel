@@ -1,6 +1,6 @@
 // The team behind a request as a map (spec 066): who leads on top, a card for each part under who asked for it, and lines that
 // move while someone works. Only to look at: a press on a card opens its part beside the map (on a phone, from below).
-import { Pin } from "@zorel/icons"
+import { Clock } from "@zorel/icons"
 import { AgentFace, animates, cx, IconButton } from "@zorel/ui"
 import { useMemo, useState } from "react"
 import { FlowMap } from "../../../components/flow-canvas"
@@ -93,7 +93,7 @@ export default function TeamMap({ trace, parts, readAt, onClose }: { trace: Trac
           words={{ fit: m("fit"), zoomIn: m("zoomIn"), zoomOut: m("zoomOut") }}
           first={waits && (
             <>
-              <IconButton icon={Pin} size="md" iconSize={18} label={m("goToYou")} className="text-warning" onPress={() => setOpen(waits.id)} />
+              <IconButton icon={Clock} size="md" iconSize={18} label={m("goToYou")} className="text-warning" onPress={() => setOpen(waits.id)} />
               <span className="mx-0.5 h-4.5 w-px bg-border" aria-hidden />
             </>
           )}
