@@ -12707,6 +12707,9 @@
         "why": {
           "$ref": "#/$defs/TraceWhy"
         },
+        "goesOn": {
+          "type": "boolean"
+        },
         "rows": {
           "type": "array",
           "items": {
@@ -12728,6 +12731,209 @@
         "steps",
         "why",
         "rows"
+      ],
+      "additionalProperties": true
+    },
+    "TracePart": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "review": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "partial",
+            "failed",
+            "stopped"
+          ]
+        },
+        "turnIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "workedMs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "inputTokens": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "outputTokens": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "proof": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "proof"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileChange"
+          }
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "agentId",
+        "parentId",
+        "chatId",
+        "title",
+        "review",
+        "state",
+        "turnIds",
+        "workedMs",
+        "cost",
+        "inputTokens",
+        "outputTokens",
+        "checks",
+        "detail",
+        "result",
+        "changes",
+        "artifacts",
+        "error"
       ],
       "additionalProperties": true
     },
@@ -12786,6 +12992,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/TraceTurn"
+          }
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TracePart"
           }
         },
         "durationMs": {

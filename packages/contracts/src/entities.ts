@@ -13,6 +13,10 @@ export const FileChange = Schema.Struct({
 }).annotate({ identifier: "FileChange" })
 export type FileChange = typeof FileChange.Type
 
+// Spec 058: one thing that must be true for a task to be done, and what shows that it is (null: not shown yet).
+export const TaskCheck = Schema.Struct({ text: Schema.String, proof: Schema.NullOr(Schema.String) })
+export type TaskCheck = typeof TaskCheck.Type
+
 const StepKind = Schema.Literals(["read", "edit", "run", "search", "tool", "delegate"])
 export const WorkStep = Schema.Struct({
   id: Id,

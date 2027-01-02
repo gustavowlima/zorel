@@ -7,6 +7,8 @@ import type { TaskQuestion } from "#server/runtime/tasks"
 import { now, defined } from "./shared"
 import type { Core } from "./core"
 
+const TEAM_TASKS_MAX = 200
+
 // Tasks' reports and state, push tokens, and the chat updates (settings, worktrees, summary, learning, removal).
 export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
   // A hand-off's report came back: its outcome on the open task. The task stays open whatever the outcome: "done" puts
@@ -75,6 +77,8 @@ export const tasksRepo = ({ db, chat, setMembers }: Core) => ({
         .orderBy(asc(tasks.createdAt))
     ),
   setTaskTurn: (taskChatId: string, turnId: string) => Effect.orDie(db.update(chats).set({ taskTurn: turnId, taskReport: null }).where(eq(chats.id, taskChatId)).pipe(Effect.asVoid)),
+  // Spec 066: every task of a person's message, its tasks' own too, oldest first.
+  tasksOfRequest: (requestId: string) => Effect.orDie(db.select().from(tasks).where(eq(tasks.requestId, requestId)).orderBy(asc(tasks.createdAt)).limit(TEAM_TASKS_MAX)),
   // The task a chat was made for (a hand-off's own chat).
   taskOfChat: (taskChatId: string) => Effect.orDie(db.select().from(tasks).where(eq(tasks.taskChatId, taskChatId)).limit(1).pipe(Effect.map((r) => r[0]))),
   // An earlier hand-off goes on in its own chat (spec 055): open again, with nothing left of its last report or question.

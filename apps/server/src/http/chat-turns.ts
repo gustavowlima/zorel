@@ -1,4 +1,5 @@
 import { buildTrace } from "#server/runtime/trace"
+import { teamOf } from "#server/runtime/trace-team"
 import { UndoConflict } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
@@ -6,7 +7,7 @@ import { projectFor } from "#server/memory/chat"
 import { Store } from "../db"
 import { Actions, Audit } from "#server/access/audit"
 import { Runtime } from "../runtime"
-import { notFound } from "./route-helpers"
+import { notFound, seen } from "./route-helpers"
 import { Workspace } from "#server/workspace/workspace"
 import { chatHandlers } from "./shared"
 
@@ -66,12 +67,15 @@ export const ChatTurns = Effect.gen(function* () {
       Effect.gen(function* () {
         const row = yield* store.turnRow(params.id)
         if (!row) return yield* notFound()
-        // The round it belongs to: the one it answered in, or the one it opened; else the turn alone.
+        const at = Date.now()
+        const scope = yield* seen
+        const team = yield* teamOf(store, row, (id) => Effect.map(store.chatAccess(id), (c) => !!c && scope.chat(c)), at)
+        // No team: the round it belongs to (the one it answered in, or the one it opened); else the turn alone.
         const round = row.roundOf ?? (row.roundState ? row.id : null)
-        const rows = round ? yield* store.roundTurns(round) : [row]
+        const rows = team?.turns ?? (round ? yield* store.roundTurns(round) : [row])
         const ids = rows.map((r) => r.id)
         const [calls, steps] = yield* Effect.all([store.modelCallsOf(ids), store.stepsOf(ids)])
-        return buildTrace(row.id, rows, calls, steps, Date.now())
+        return buildTrace(row.id, rows, calls, steps, at, team)
       })
     ,
     undo: ({ params }) =>

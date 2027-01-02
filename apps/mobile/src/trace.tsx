@@ -167,7 +167,7 @@ function Group({ turn, at, agents, children }: { turn: TraceTurn; at: number; ag
             {agentName(agents, turn.agentId)}
           </T>
           <T kind="small" tone="muted" numberOfLines={2}>
-            {whyText(turn.why, agents)}
+            {turn.goesOn ? t("mobile.trace.whyGoesOn") : whyText(turn.why, agents)}
           </T>
         </View>
         <T kind="small" tone="muted">
@@ -274,7 +274,7 @@ function RowDetail({ row, turn, agents, onBack }: { row: TraceRow; turn: TraceTu
       </View>
       {step?.detail ? <Note label={t("mobile.trace.command")} text={step.detail} /> : null}
       {step?.output ? <Note label={t("mobile.trace.result")} text={step.output} /> : null}
-      <Note label={t("mobile.trace.why")} text={whyText(turn.why, agents)} />
+      <Note label={t("mobile.trace.why")} text={turn.goesOn ? t("mobile.trace.whyGoesOn") : whyText(turn.why, agents)} />
       {sw && <Note label={t("mobile.trace.switch")} text={t("failover.switched", { from: modelName(sw.fromModel), why: t(`failover.why.${sw.reason}` as MessageKey, { time: sw.until ? formatTime(sw.until) : "" }), to: modelName(sw.toModel) })} />}
     </ScrollView>
   )

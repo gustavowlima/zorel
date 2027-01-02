@@ -5,6 +5,9 @@
 // step-flow one (routines) is library-free: give `renderNode` and nodes whose `data.handles` list their connection
 // points, and listen to `onNodesMoved`, `onConnectHandles`, `onSelectionChange`, `onNodeOpen` and `onNodesDelete`; the
 // canvas keeps positions while dragging, draws the zoom controls and the map, and fits the view when `fitKey` changes.
+//
+// `FlowMap` is the one to look at only (a request's team, spec 066): the screen gives the places, the lines and what is on
+// screen; a drag or a finger pans it, a wheel or a pinch zooms, and nothing in it moves, connects or goes.
 import {
   Background,
   Handle,
@@ -14,6 +17,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  ViewportPortal,
   type Edge,
   type Node,
   type NodeProps,
@@ -22,8 +26,9 @@ import {
   type OnNodesChange
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { Grid2x2, Maximize, Minus, Plus } from "@zorel/icons"
-import { IconButton } from "@zorel/ui"
+import "./flow-canvas.css"
+import { Fit as FitIcon, Grid2x2, Maximize, Minus, Plus } from "@zorel/icons"
+import { animates, IconButton } from "@zorel/ui"
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
 
 export type FlowNode = Node
@@ -178,6 +183,105 @@ export function FlowCanvas(props: FlowCanvasProps) {
   return (
     <ReactFlowProvider>
       <Canvas {...props} />
+    </ReactFlowProvider>
+  )
+}
+
+export interface FlowView {
+  x: number
+  y: number
+  zoom: number
+}
+
+interface FlowMapProps {
+  /** Names the map for assistive technology. */
+  label: string
+  cards: ReadonlyArray<{ id: string; x: number; y: number; width: number; height: number; body: ReactNode }>
+  /** What is drawn between the cards, in their own coordinates (svg); it takes no press. */
+  lines: ReactNode
+  /** What to show, for the map's size and its zoom now. Shown again when `viewKey` or the width changes; between them the person moves it. */
+  view: (size: { width: number; height: number }, zoom: number) => FlowView
+  viewKey: string
+  /** "See all" */
+  fit: FlowMapProps["view"]
+  zoom: { min: number; max: number }
+  words: { fit: string; zoomIn: string; zoomOut: string }
+  /** A button before the others, when there is somewhere to go. */
+  first?: ReactNode
+}
+
+const STILL: never[] = []
+
+function MapCanvas({ label, cards, lines, view, viewKey, fit, zoom, words, first }: FlowMapProps) {
+  const flow = useReactFlow()
+  const box = useRef<HTMLDivElement>(null)
+  const latest = useRef(view)
+  latest.current = view
+  const show = useCallback((of: FlowMapProps["view"], moves: boolean) => {
+    const el = box.current
+    if (!el) return
+    const { x, y, zoom } = of({ width: el.clientWidth, height: el.clientHeight }, flow.getZoom())
+    void flow.setViewport({ x, y, zoom }, { duration: moves && animates() ? 280 : 0 })
+  }, [flow])
+  const started = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `viewKey` is what asks for the view again.
+  useEffect(() => {
+    // After the page is laid out: what opened beside the map has taken its room.
+    const id = requestAnimationFrame(() => {
+      show(latest.current, started.current)
+      started.current = true
+    })
+    return () => cancelAnimationFrame(id)
+  }, [viewKey, show])
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let width = el.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      show(latest.current, started.current)
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [show])
+  const nodes = useMemo(() => cards.map(({ id, x, y, width, height, body }) => ({ id, type: "card", position: { x, y }, width, height, data: { body } })), [cards])
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form semantics and its own border and sizing; this only names the map.
+    <div ref={box} className="zr-flow relative size-full" role="group" aria-label={label}>
+      <ReactFlow
+        nodes={nodes}
+        edges={STILL}
+        nodeTypes={NODE_TYPES}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        nodesFocusable={false}
+        elementsSelectable={false}
+        deleteKeyCode={null}
+        zoomOnDoubleClick={false}
+        minZoom={zoom.min}
+        maxZoom={zoom.max}
+        className="dark"
+        attributionPosition="bottom-right"
+        proOptions={{ hideAttribution: false }}
+      >
+        <Background />
+        <ViewportPortal>{lines}</ViewportPortal>
+      </ReactFlow>
+      <div className="absolute bottom-3.5 left-1/2 z-5 flex -translate-x-1/2 items-center gap-0.5 rounded-toolbar border border-border-floating bg-float p-1 shadow-float">
+        {first}
+        <IconButton icon={FitIcon} size="md" iconSize={18} label={words.fit} onPress={() => show(fit, true)} />
+        <IconButton icon={Minus} size="md" iconSize={18} label={words.zoomOut} onPress={() => void flow.zoomOut({ duration: 150 })} />
+        <IconButton icon={Plus} size="md" iconSize={18} label={words.zoomIn} onPress={() => void flow.zoomIn({ duration: 150 })} />
+      </div>
+    </div>
+  )
+}
+
+export function FlowMap(props: FlowMapProps) {
+  return (
+    <ReactFlowProvider>
+      <MapCanvas {...props} />
     </ReactFlowProvider>
   )
 }

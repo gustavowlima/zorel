@@ -13,7 +13,7 @@ import type { QuestionDraft } from "../inbox/approval-card"
 import { usePhone } from "../../shell/phone-nav"
 import { isQuestion } from "../../shell/rules"
 import { useShell } from "../../shell/store"
-import { ResumeNotice, Waits, WorkLine } from "./bottom"
+import { ResumeNotice, Waits, TeamButton, WorkLine } from "./bottom"
 import { ChatProvider, toneOf, type ChatActions, type ChatCtxValue, type Outcome, type SendState } from "./chat-context"
 import { ContextMeter, useContextUsage } from "./context-meter"
 import { Copies } from "./copies"
@@ -489,6 +489,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, onOpenWait, b
               {record?.resumeAt ? <ResumeNotice at={record.resumeAt} onCancel={() => void engine.chats.patch(chatId, { resumeAt: null }).catch(report("resume"))} /> : null}
               <Waits />
               <WorkLine hidden={hiddenWorks} inHeader={embedded ? undefined : plan?.id} onShow={(id) => setReveal({ key: workKey(id), nonce: ++nonce.current })} />
+              <TeamButton tasks={requestTasks} />
               {refused ? <p className={cx(NOTE, "text-small leading-small", TONE.muted)} role="status">{t(refused)}</p> : null}
               {record ? <Copies chatId={chatId} copies={shownCopies(record.agentWorktrees, engine.chats.logic.workingAgents(chat.status), (id) => agentName(data.agents, id))} /> : null}
               {record ? (

@@ -37,6 +37,7 @@ export type {
   ToolInfo,
   Trace,
   TraceRow,
+  TracePart,
   TraceTurn,
   UsageSample,
   Wait,

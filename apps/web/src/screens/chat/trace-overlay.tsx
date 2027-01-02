@@ -1,20 +1,30 @@
 // A turn's trace (spec 035): the dialog with a round's totals and its turns on one time axis (trace-chart.tsx). The
 // server builds the rows (GET /api/turns/:id/trace: rows, why and slowest come ready); this names and filters them. It reads itself
-// again, at most once a second, while its chat's turns and steps move.
+// again, at most once a second, while its chat's turns and steps move. When a team did the work (spec 066) it opens on the map of
+// who asked whom (team-map/), with this same time view beside it: Map | Time at the foot.
 import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
-import { Button, Dialog, Skeleton, StatStrip } from "@zorel/ui"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Button, CenterSpinner, Dialog, DialogHeader, Segmented, Skeleton, StatStrip } from "@zorel/ui"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
+import { useShell } from "../../shell/store"
 import { useChatCtx } from "./chat-context"
-import { agentName, modelName } from "./model/labels"
+import { agentName, chatTitle, modelName } from "./model/labels"
 import { matchesQuery } from "./model/rules"
+import { readyOf } from "./model/team"
+import { m } from "./team-map/messages"
+import { Spent } from "./team-map/state"
 import { TraceChart, type TraceGroup } from "./trace-chart"
 import type { Trace, TraceRow } from "./types"
 
-const THROTTLE_MS = 1000
+// The canvas is its own chunk: read only when a team's map is open.
+const TeamMap = lazy(() => import("./team-map"))
 
-type Load = { kind: "loading" } | { kind: "ready"; trace: Trace } | { kind: "failed" }
+const THROTTLE_MS = 1000
+/** A teammate's own chat isn't followed here step by step: while a part is at work the trace is read again this often. */
+const TEAM_MS = 3000
+
+type Load = { kind: "loading" } | { kind: "ready"; trace: Trace; readAt: number } | { kind: "failed" }
 
 /** The trace of `turnId`, read now and again (throttled) each time `ping` changes. A refresh that fails keeps what was shown. */
 function useTrace(turnId: string, ping: string): { load: Load; retry: () => void } {
@@ -28,7 +38,7 @@ function useTrace(turnId: string, ping: string): { load: Load; retry: () => void
     engine.chats
       .trace(turnId)
       .then(
-        (trace) => alive.current && setLoad({ kind: "ready", trace }),
+        (trace) => alive.current && setLoad({ kind: "ready", trace, readAt: Date.now() }),
         (error: unknown) => {
           console.error("trace", error)
           if (alive.current) setLoad((now) => (now.kind === "ready" ? now : { kind: "failed" }))
@@ -60,11 +70,30 @@ function useTrace(turnId: string, ping: string): { load: Load; retry: () => void
   return { load, retry: () => (setLoad({ kind: "loading" }), read()) }
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
 export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () => void }) {
   const ctx = useChatCtx()
   // The open trace follows the chat's turns and steps (a signature of them changes when one moves).
   const ping = useMemo(() => ctx.chat.lives.map((l) => `${l.turnId}:${l.steps.map((s) => s.status).join("")}`).join("|") + `:${ctx.chat.pending}`, [ctx.chat.lives, ctx.chat.pending])
-  const { load, retry } = useTrace(turnId, ping)
+  // And what the whole app hears of its team: who started or ended, and what was asked or answered.
+  const { approvals, statuses } = useShell()
+  const [tick, setTick] = useState(0)
+  const [chats, setChats] = useState<ReadonlySet<string>>(NONE)
+  const team = [...chats].map((id) => `${statuses.get(id)?.state ?? ""}${approvals.filter((a) => a.chatId === id).length}`).join()
+  const { load, retry } = useTrace(turnId, `${ping}|${team}|${tick}`)
+  const parts = load.kind === "ready" ? (load.trace.parts ?? []) : []
+  const isTeam = parts.length > 1
+  const live = parts.some((p) => p.state === "running" || (p.state === "queued" && p.turnIds.length > 0))
+  useEffect(() => {
+    if (parts.length) setChats(new Set(parts.map((p) => p.chatId)))
+  }, [parts.map((p) => p.chatId).join()])
+  useEffect(() => {
+    if (!live) return
+    const id = setInterval(() => setTick((n) => n + 1), TEAM_MS)
+    return () => clearInterval(id)
+  }, [live])
+  const [view, setView] = useState<"map" | "time">("map")
   const [query, setQuery] = useState("")
   const name = (id: string | null) => agentName(ctx.agents, id)
 
@@ -118,6 +147,31 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
     )
   }
 
+  if (load.kind === "ready" && isTeam) {
+    const { ready, total } = readyOf(parts)
+    return (
+      <Dialog
+        title={parts[0]?.title || (ctx.record ? chatTitle(ctx.record) : t("chat.trace.title"))}
+        isOpen
+        onClose={onClose}
+        width={1120}
+        contentClassName="h-[min(46rem,var(--dialog-room))] gap-0 p-0"
+        header={(title) => <div className="flex-none border-b border-border py-2.5 pr-3 pl-5 [&_.zr-dialog-title]:truncate [&_.zr-dialog-title]:text-body">
+          <DialogHeader title={title} closeLabel={t("chat.trace.close")} onClose={onClose} />
+        </div>}
+      >
+        {view === "map" ? (
+          <Suspense fallback={<CenterSpinner label={t("common.loading")} />}>
+            <TeamMap trace={load.trace} parts={parts} readAt={load.readAt} onClose={onClose} />
+          </Suspense>
+        ) : <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-7 pb-5">{body}</div>}
+        <footer className="flex h-13 flex-none items-center justify-between gap-3 border-t border-border px-3">
+          <Segmented label={m("view")} options={[{ id: "map", label: m("map") }, { id: "time", label: m("time") }]} value={view} onChange={(id) => setView(id as typeof view)} />
+          <span className="truncate pr-2 text-small leading-small text-fg-muted tabular-nums">{m("ready", { ready, total })} · <Spent ms={load.trace.durationMs} readAt={load.readAt} runs={live} /></span>
+        </footer>
+      </Dialog>
+    )
+  }
   return (
     <Dialog title={t("chat.trace.title")} isOpen onClose={onClose} width={1120} closeLabel={t("chat.trace.close")}>
       {body}

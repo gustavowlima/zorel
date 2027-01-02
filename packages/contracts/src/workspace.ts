@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { BudgetPeriod } from "./budget"
 import { FlowGraph, RoutineSchedule, Text } from "./flow"
-import { Access, AgentColor, AgentPermissions, Cron, Effort, FailoverList, Id, KnowledgeAccess, MemoryMode, ModelId, Name, RoutineDelivery, RoutineTell, RoutineWatch, Short, Switch, TOKEN_LIMIT, TimeProfileInput, ToolMode, WorkStep } from "./entities"
+import { Access, AgentColor, AgentPermissions, Cron, Effort, FailoverList, FileChange, Id, KnowledgeAccess, MemoryMode, ModelId, Name, RoutineDelivery, RoutineTell, RoutineWatch, Short, Switch, TaskCheck, TOKEN_LIMIT, TimeProfileInput, ToolMode, WorkStep } from "./entities"
 import { AgentDescription, AgentTitle } from "./inputs"
 import { LIMITS } from "./limits"
 
@@ -95,14 +95,38 @@ export const TraceTurn = Schema.Struct({
   calls: Schema.Array(TraceCall),
   steps: Schema.Array(WorkStep),
   why: TraceWhy,
+  goesOn: Schema.optionalKey(Schema.Boolean), // spec 066: a later turn of an agent already at work on the request (its team answered, it went on)
   rows: Schema.Array(TraceRow) // calls, steps and switches as lines, by start
 }).annotate({ identifier: "TraceTurn" })
+// Spec 066: one agent's part of a request: a task in its own chat, a part written down and not begun, or all an agent did
+// where the others asked it by mention. What waits for the person is not here: the clients know it from the open approvals.
+export const TracePart = Schema.Struct({
+  id: Id,
+  agentId: Schema.NullOr(Id),
+  parentId: Schema.NullOr(Id), // the part that asked for it; null: the person did
+  chatId: Id, // where it is done
+  title: Schema.String, // "": nobody gave it a name (the agent the person wrote to)
+  review: Schema.Boolean,
+  state: Schema.Literals(["queued", "running", "done", "partial", "failed", "stopped"]), // running too while a part it asked for is
+  turnIds: Schema.Array(Id), // its turns in `turns`, oldest first
+  workedMs: Schema.Number, // the time somebody was on it or on what it asked for, each moment once
+  cost: Schema.Number, // of its own turns, as the tokens: the parts add up to the trace's
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  checks: Schema.Array(TaskCheck), // what counts as done
+  detail: Schema.NullOr(Schema.String), // what was asked, when it was written down
+  result: Schema.NullOr(Schema.String), // its last words, once it ended (cut when very long)
+  changes: Schema.Array(FileChange),
+  artifacts: Schema.Array(Id), // what it made or changed in the library
+  error: Schema.NullOr(Schema.String)
+}).annotate({ identifier: "TracePart" })
 export const Trace = Schema.Struct({
   turnId: Id, // the turn asked for
   at: Schema.Number, // when it was read: what still runs ends here
   from: Schema.Number, // the shared time axis, from the first start…
   to: Schema.Number, // …to the last end
-  turns: Schema.Array(TraceTurn), // the round's turns by start (just the one turn when it had no round)
+  turns: Schema.Array(TraceTurn), // the whole team's turns on the request by start; else the round's, or the one turn
+  parts: Schema.optionalKey(Schema.Array(TracePart)), // spec 066: who did what, the first one first; none when one agent did it all
   durationMs: Schema.Number,
   cost: Schema.Number,
   inputTokens: Schema.Number,
@@ -114,6 +138,7 @@ export const Trace = Schema.Struct({
 }).annotate({ identifier: "Trace" })
 export type Trace = typeof Trace.Type
 export type TraceTurn = typeof TraceTurn.Type
+export type TracePart = typeof TracePart.Type
 export type TraceRow = typeof TraceRow.Type
 export type TraceRowKind = typeof TraceRowKind.Type
 export type TraceWhy = typeof TraceWhy.Type

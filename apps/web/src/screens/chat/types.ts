@@ -13,6 +13,7 @@ export type {
   Step,
   Switch,
   Trace,
+  TracePart,
   TraceRow,
   TraceTurn,
   Wait,
